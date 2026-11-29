@@ -191,6 +191,13 @@ line.gl{stroke:#d9dde3;stroke-width:1}
 .agrp{background:var(--card);border-radius:14px;overflow:hidden}.agrp .ah{text-align:center;color:var(--muted);font-size:13px;padding:14px;border-bottom:1px solid var(--line)}
 .agrp button{display:block;width:100%;padding:16px;text-align:center;color:#007aff;font-size:19px;border-bottom:1px solid var(--line)}.agrp button:last-child{border:0}
 .acancel{display:block;width:100%;margin-top:8px;background:var(--card);border-radius:14px;padding:16px;text-align:center;color:#007aff;font-size:19px;font-weight:600}
+input[type=checkbox]{width:auto}
+.tgl{width:46px;height:28px;border-radius:14px;background:var(--line);position:relative;flex:none;transition:background .15s}
+.tgl:after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:left .15s}
+.tgl.on{background:var(--pri)}.tgl.on:after{left:21px}
+.btn2{font-size:12px;padding:4px 10px;border-radius:8px;border:1px solid var(--line);margin-top:4px;background:var(--card)}
+.k2{display:flex;justify-content:space-between;font-size:13px;padding:3px 0}.k2>span:first-child{color:var(--muted)}.k2.t{border-top:1px solid var(--line);margin-top:4px;padding-top:7px;font-size:14px}
+.pj{margin-top:8px;border-top:1px solid var(--line);padding-top:8px}
 </style>
 </head>
 <body>
@@ -229,13 +236,15 @@ const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } cat
 FMT = ls('sc_fmt', 'vi');
 
 /* ---------- trạng thái ---------- */
+const fixData = d => ({ wallets: [], categories: [], transactions: [], budgets: [], planned: [], goals: [], prefs: {}, ...(d || {}) });
 const S = {
   cfg: ls('sc_cfg', { url: '', key: '' }),
-  data: ls('sc_data', { wallets: [], categories: [], transactions: [], budgets: [] }),
+  data: ls('sc_data', {}),
   queue: ls('sc_queue', []),
-  view: 'home', hpw: 'month', htop: 'month', hrep: 'expense', hide: ls('sc_hide', false), pages: [], cust: { from: '', to: '' }, cmpShow: false, month: todayStr().slice(0, 7), wallet: 'all', q: '', searchOpen: false,
+  pf: 'all', pt: 'up', view: 'home', hpw: 'month', htop: 'month', hrep: 'expense', hide: ls('sc_hide', false), pages: [], cust: { from: '', to: '' }, cmpShow: false, month: todayStr().slice(0, 7), wallet: 'all', q: '', searchOpen: false,
   rp: { type: 'month', anchor: todayStr(), from: '', to: '' }, sync: 'idle', syncMsg: ''
 };
+S.data = fixData(S.data);
 if (!S.cfg.url && AUTO_URL) S.cfg.url = AUTO_URL;
 (function () { /* link cài nhanh: #url=...&key=... */
   const h = new URLSearchParams(location.hash.slice(1));
@@ -247,7 +256,7 @@ if (!S.cfg.url && AUTO_URL) S.cfg.url = AUTO_URL;
   }
 })();
 const configured = () => !!(S.cfg.url && S.cfg.key);
-const KEY = { Wallets: 'wallets', Categories: 'categories', Transactions: 'transactions', Budgets: 'budgets' };
+const KEY = { Wallets: 'wallets', Categories: 'categories', Transactions: 'transactions', Budgets: 'budgets', Planned: 'planned', Goals: 'goals' };
 const W = id => S.data.wallets.find(w => w.id === id);
 const C = id => S.data.categories.find(c => c.id === id);
 const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').toLowerCase();
@@ -325,7 +334,7 @@ async function pull(manual) {
   try {
     await pushQueue();
     const j = await api('bootstrap');
-    if (!S.queue.length) { S.data = j.data; save('sc_data', S.data); render(); }
+    if (!S.queue.length) { S.data = fixData(j.data); save('sc_data', S.data); render(); }
     setSync('ok');
     if (manual) toast('Đã đồng bộ ✓');
   } catch (e) { setSync('error', e.message); if (manual) toast(e.message); if (/mã truy cập/.test(e.message)) settingsSheet(); }
@@ -543,6 +552,7 @@ function homeHTML() {
   const a = sumType(rangeTx(cur.from, cur.to), type), b = sumType(rangeTx(prv.from, prv.to), type);
   const hide = v => S.hide ? '••••••' : money(v), bal = balances();
   let h = `<div class="card pad"><div class="ch"><b>Ví của tôi</b><button class="gl" data-act="tab" data-v="acct">Xem tất cả</button></div>${S.data.wallets.slice(0, 4).map(w => `<div class="wrow"><div class="ico" style="background:${icoBg(w.id)}">${esc(w.icon)}</div><b>${esc(w.name)}</b><span class="${bal[w.id] < 0 ? 'exp' : ''}">${hide(bal[w.id])}</span></div>`).join('')}</div>`;
+  h += homePlan() + goalCard();
   let badge = '';
   if (b > 0) { const pc = (a - b) / b * 100, good = (pc <= 0) === isE; badge = `<span class="bdg ${good ? 'g' : 'r'}">${pc <= 0 ? '↓' : '↑'} ${Math.abs(pc).toFixed(0)}%</span>`; }
   const seg = (act, cur2) => `<div class="seg"><button class="${cur2 === 'week' ? 'on' : ''}" data-act="${act}" data-v="week">Tuần</button><button class="${cur2 === 'month' ? 'on' : ''}" data-act="${act}" data-v="month">Tháng</button></div>`;
@@ -737,6 +747,9 @@ function viewAcct() {
   h += `</div><button class="btn pri block" data-act="addWallet" style="margin-bottom:14px">＋ Thêm ví</button><div class="card">
     <button class="link" data-act="cats"><i>🗂️</i>Quản lý danh mục</button>
     <button class="link" data-act="fmt"><i>🔢</i>Định dạng số: ${FMT === 'en' ? '1,000,000.00 đ' : '1.000.000 ₫'} (bấm để đổi)</button>
+    <button class="link" data-act="planPage"><i>🗓️</i>Dự kiến thu chi${pendingPlans().length ? ` (${pendingPlans().length})` : ''}</button>
+    <button class="link" data-act="goalForm"><i>🎯</i>Mục tiêu tiết kiệm</button>
+    <button class="link" data-act="notif"><i>🔔</i>Thông báo</button>
     <button class="link" data-act="export"><i>⬇️</i>Xuất file CSV</button>
     <button class="link" data-act="sync"><i>🔄</i>Đồng bộ ngay${S.queue.length ? ` (${S.queue.length} chờ gửi)` : ''}</button>
     <button class="link" data-act="settings"><i>🔗</i>Kết nối Google Sheet</button></div>`;
@@ -962,12 +975,12 @@ function settingsSheet(first) {
       const old = { ...S.cfg }; S.cfg = { url, key };
       try {
         const j = await api('bootstrap');
-        save('sc_cfg', S.cfg); S.data = j.data; save('sc_data', S.data); closeSheet(); render(); toast('Kết nối thành công ✓');
+        save('sc_cfg', S.cfg); S.data = fixData(j.data); save('sc_data', S.data); closeSheet(); render(); toast('Kết nối thành công ✓');
       } catch (err) { S.cfg = old; el.textContent = 'Lưu & kết nối'; el.disabled = false; toast(err.message); }
     } else if (el.id === 's_out') {
       if (S.queue.length && !await ask(`Còn ${S.queue.length} thay đổi chưa đồng bộ sẽ bị mất. Tiếp tục?`, 'Ngắt kết nối')) return;
       ['sc_cfg', 'sc_data', 'sc_queue'].forEach(k => { try { localStorage.removeItem(k); } catch (x) {} });
-      S.cfg = { url: AUTO_URL, key: '' }; S.data = { wallets: [], categories: [], transactions: [], budgets: [] }; S.queue = [];
+      S.cfg = { url: AUTO_URL, key: '' }; S.data = fixData(); S.queue = [];
       render(); settingsSheet(true);
     }
   };
@@ -1036,6 +1049,9 @@ const ACT = {
     if (to < from) [from, to] = [to, from];
     S.rp = { type: 'custom', anchor: from, from, to }; popPage();
   },
+  planPage: () => pushPage({ t: 'plan' }), planForm: el => planForm(el.dataset.id), planDone: el => planDone(el.dataset.id),
+  planF: el => { S.pf = el.dataset.v; renderPage(); }, planT: el => { S.pt = el.dataset.v; renderPage(); },
+  goalForm, notif: notifSheet,
   fmt: () => { FMT = FMT === 'en' ? 'vi' : 'en'; save('sc_fmt', FMT); render(); },
   addWallet: () => walletForm(), editWallet: el => walletForm(el.dataset.id),
   cats: catList, addCat: () => catForm(), editCat: el => catForm(el.dataset.id),
@@ -1051,6 +1067,165 @@ document.addEventListener('change', e => {
     const ok = $('[data-act=custOk]'); if (ok) ok.classList.toggle('off', !(S.cust.from && S.cust.to));
   }
 });
+
+/* ---------- dự kiến thu / chi ---------- */
+const REPEATS = [['', 'Một lần'], ['week', 'Hằng tuần'], ['month', 'Hằng tháng'], ['year', 'Hằng năm']];
+const repLabel = r => (REPEATS.find(x => x[0] === (r || '')) || REPEATS[0])[1].toLowerCase();
+function nextDue(due, rep) {
+  if (rep === 'week') return addDays(due, 7);
+  const d = D(due), day = d.getDate(), k = rep === 'year' ? 12 : 1;
+  const t = new Date(d.getFullYear(), d.getMonth() + k, 1);
+  t.setDate(Math.min(day, lastDay(t.getFullYear(), t.getMonth() + 1)));
+  return ds(t);
+}
+const dueDiff = due => Math.round((D(due) - D(todayStr())) / 86400000);
+function dueLabel(due) { const d = dueDiff(due); return d < 0 ? `Quá hạn ${-d} ngày` : d === 0 ? 'Hôm nay' : d === 1 ? 'Ngày mai' : `Còn ${d} ngày`; }
+const pendingPlans = () => S.data.planned.filter(p => p.status !== 'done').sort((a, b) => a.due.localeCompare(b.due));
+function advance(p) {
+  if (p.repeat) put('Planned', { ...p, due: nextDue(p.due, p.repeat) }, true);
+  else put('Planned', { ...p, status: 'done' }, true);
+}
+function planRow(p, withBtn) {
+  const isI = p.type === 'income', c = C(p.categoryId), late = p.status !== 'done' && p.due < todayStr();
+  const sub = p.status === 'done' ? `${dmy(p.due)} · đã xong` : `<span style="${late ? 'color:var(--exp)' : ''}">${dueLabel(p.due)}</span> · ${dm(p.due)} · ${repLabel(p.repeat)}`;
+  return `<div class="row" data-act="planForm" data-id="${esc(p.id)}"><div class="ico" style="background:${isI ? 'rgba(42,157,74,.15)' : icoBg(p.categoryId || p.id)}">${esc(c ? c.icon : (isI ? '💰' : '🧾'))}</div><div class="mid"><b>${esc(p.note || (c ? c.name : (isI ? 'Khoản thu' : 'Khoản chi')))}</b><small>${sub}</small></div><div style="text-align:right"><div class="amt ${isI ? 'blue' : 'exp'}">${isI ? '+' : '-'}${money(p.amount)}</div>${withBtn && p.status !== 'done' ? `<button class="btn2" data-act="planDone" data-id="${esc(p.id)}">${isI ? 'Đã nhận' : 'Đã trả'}</button>` : ''}</div></div>`;
+}
+function homePlan() {
+  const pl = pendingPlans(); if (!pl.length) return `<div class="card pad"><div class="ch"><b>Dự kiến thu chi</b><button class="gl" data-act="planPage">Mở</button></div><div class="note" style="margin:0 0 8px">Ghi trước các khoản sắp thu hoặc chi như tiền điện, lương, tiền thuê nhà.</div><button class="btn block" data-act="planForm" style="margin:0">＋ Thêm dự kiến</button></div>`;
+  const now = new Date(), end = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(lastDay(now.getFullYear(), now.getMonth() + 1))}`;
+  let inc = 0, exp = 0; pl.forEach(p => { if (p.due <= end) { if (p.type === 'income') inc += +p.amount; else exp += +p.amount; } });
+  const late = pl.filter(p => p.due < todayStr()).length;
+  return `<div class="card pad" style="${late ? 'border:1px solid var(--warn)' : ''}"><div class="ch"><b>Sắp đến hạn</b><button class="gl" data-act="planPage">Xem tất cả${late ? ` · ${late} quá hạn` : ''}</button></div>${pl.slice(0, 3).map(p => planRow(p, false).replace('class="row"', 'class="row" style="padding-left:0;padding-right:0"')).join('')}<div class="pj"><div class="k2"><span>Còn phải thu tháng này</span><b class="blue">+${money(inc)}</b></div><div class="k2"><span>Còn phải chi tháng này</span><b class="exp">-${money(exp)}</b></div><div class="k2 t"><span>Số dư dự kiến cuối tháng</span><b>${money(totalBal() + inc - exp)}</b></div></div></div>`;
+}
+PAGES.plan = () => {
+  const today = todayStr(), f = S.pf, t = S.pt, mine = S.data.planned.filter(p => f === 'all' || p.type === f);
+  const late = mine.filter(p => p.status !== 'done' && p.due < today), up = mine.filter(p => p.status !== 'done' && p.due >= today), done = mine.filter(p => p.status === 'done');
+  const list = (t === 'late' ? late : t === 'done' ? done : up).slice().sort((a, b) => t === 'done' ? b.due.localeCompare(a.due) : a.due.localeCompare(b.due));
+  const chips = (act, cur, arr) => `<div class="seg" style="margin:0 0 8px">${arr.map(([k, l]) => `<button class="${cur === k ? 'on' : ''}" data-act="${act}" data-v="${k}">${l}</button>`).join('')}</div>`;
+  return `<div class="phd"><div class="prow">${backBtn('')}<b class="pt">Dự kiến thu chi</b><button class="pb ic" data-act="planForm" aria-label="Thêm">＋</button></div></div><div class="pbody">${chips('planF', f, [['all', 'Tất cả'], ['expense', 'Chi'], ['income', 'Thu']])}${chips('planT', t, [['up', 'Sắp tới ' + up.length], ['late', 'Quá hạn ' + late.length], ['done', 'Đã xong']])}${list.length ? `<div class="card">${list.map(p => planRow(p, true)).join('')}</div>` : `<div class="empty"><i>🗓️</i>${t === 'done' ? 'Chưa có khoản nào hoàn tất.' : 'Không có khoản nào.<br>Bấm ＋ để thêm dự kiến.'}</div>`}</div>`;
+};
+function planForm(id) {
+  const ex = id && S.data.planned.find(p => p.id === id), wallets = S.data.wallets;
+  if (!wallets.length) return toast('Chưa có ví – hãy đồng bộ trước');
+  const f = ex ? { ...ex, amount: +ex.amount, note: ex.note || '' } : { type: 'expense', amount: 0, note: '', categoryId: '', walletId: S.wallet !== 'all' ? S.wallet : wallets[0].id, due: todayStr(), repeat: 'month' };
+  const body = openSheet(ex ? 'Sửa dự kiến' : 'Thêm dự kiến', '');
+  const wopts = wallets.map(w => `<option value="${esc(w.id)}" ${w.id === f.walletId ? 'selected' : ''}>${esc(w.icon)} ${esc(w.name)}</option>`).join('');
+  const draw = () => {
+    const cc = C(f.categoryId), ccp = parentOf(cc);
+    body.innerHTML = `<div class="seg">${[['expense', 'Chi'], ['income', 'Thu']].map(([k, l]) => `<button data-t="${k}" class="${f.type === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <label>Số tiền</label><div class="amtbox"><input id="p_amt" inputmode="numeric" placeholder="0" value="${fmtNum(f.amount)}"><span>₫</span><button type="button" id="p_000">000</button></div>
+      <label>Danh mục</label><button type="button" class="catbtn" id="p_cat">${cc ? `<i>${esc(cc.icon)}</i><span>${ccp ? esc(ccp.name) + ' › ' : ''}${esc(cc.name)}</span>` : '<span class="ph">Chọn danh mục</span>'}<em>›</em></button>
+      <label>Tên / ghi chú</label><input id="p_n" placeholder="Ví dụ: Tiền điện" value="${esc(f.note)}">
+      <label>${f.type === 'income' ? 'Vào ví' : 'Từ ví'}</label><select id="p_w">${wopts}</select>
+      <label>${f.type === 'income' ? 'Ngày dự kiến nhận' : 'Ngày đến hạn'}</label><input type="date" id="p_d" value="${esc(f.due)}">
+      <label>Lặp lại</label><select id="p_r">${REPEATS.map(([k, l]) => `<option value="${k}" ${k === (f.repeat || '') ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <div class="btns">${ex ? '<button class="btn danger" id="p_del">Xóa</button>' : ''}${ex && f.repeat ? '<button class="btn" id="p_skip">Bỏ qua kỳ này</button>' : ''}<button class="btn pri" id="p_ok">Lưu</button></div>`;
+  };
+  body.oninput = e => { if (e.target.id === 'p_amt') { f.amount = parseNum(e.target.value); e.target.value = fmtNum(f.amount); } else if (e.target.id === 'p_n') f.note = e.target.value; };
+  body.onchange = e => { const i = e.target.id; if (i === 'p_w') f.walletId = e.target.value; else if (i === 'p_d') f.due = e.target.value; else if (i === 'p_r') f.repeat = e.target.value; };
+  body.onclick = async e => {
+    const el = e.target.closest('button'); if (!el) return;
+    if (el.dataset.t) { f.type = el.dataset.t; if (C(f.categoryId)?.type !== f.type) f.categoryId = ''; draw(); }
+    else if (el.id === 'p_cat') pickCat(f.type, f.categoryId, cid => { f.categoryId = cid; draw(); });
+    else if (el.id === 'p_000') { f.amount = (f.amount || 0) * 1000; $('#p_amt').value = fmtNum(f.amount); }
+    else if (el.id === 'p_del') { if (await ask('Xóa khoản dự kiến này?')) { del('Planned', ex.id); closeSheet(); toast('Đã xóa'); } }
+    else if (el.id === 'p_skip') { if (await ask('Bỏ qua kỳ này và chuyển sang kỳ sau?', 'Bỏ qua')) { advance(ex); commit(); closeSheet(); toast('Đã chuyển sang kỳ sau'); } }
+    else if (el.id === 'p_ok') {
+      if (!(f.amount > 0)) return toast('Nhập số tiền');
+      if (!f.due) return toast('Chọn ngày');
+      if (!f.categoryId && !f.note.trim()) return toast('Chọn danh mục hoặc nhập tên');
+      put('Planned', { id: ex ? ex.id : uid('p'), type: f.type, amount: f.amount, walletId: f.walletId, categoryId: f.categoryId || '', note: f.note.trim(), due: f.due, repeat: f.repeat || '', status: ex ? ex.status : 'pending', createdAt: ex ? ex.createdAt : new Date().toISOString() });
+      closeSheet(); toast('Đã lưu ✓');
+    }
+  };
+  draw();
+}
+function planDone(id) {
+  const p = S.data.planned.find(x => x.id === id); if (!p) return;
+  const isI = p.type === 'income', f = { amount: +p.amount, date: todayStr() };
+  const body = openSheet(isI ? 'Đã nhận khoản này' : 'Đã trả khoản này', `<p style="margin:0">${esc(p.note || gname(p.categoryId))}</p><label>Số tiền thực tế</label><div class="amtbox"><input id="pd_a" inputmode="numeric" value="${fmtNum(f.amount)}"><span>₫</span></div><label>Ngày</label><input type="date" id="pd_d" value="${f.date}"><p class="note">${p.repeat ? 'Khoản lặp lại sẽ tự chuyển sang kỳ sau.' : 'Khoản này sẽ chuyển vào mục Đã xong.'}</p><div class="btns"><button class="btn pri" id="pd_ok">Ghi giao dịch</button></div>`);
+  body.oninput = e => { if (e.target.id === 'pd_a') { f.amount = parseNum(e.target.value); e.target.value = fmtNum(f.amount); } };
+  body.onchange = e => { if (e.target.id === 'pd_d') f.date = e.target.value; };
+  body.onclick = e => {
+    if (e.target.id !== 'pd_ok') return;
+    if (!(f.amount > 0)) return toast('Nhập số tiền');
+    if (!f.date) return toast('Chọn ngày');
+    put('Transactions', { id: uid('t'), date: f.date, type: p.type, amount: f.amount, walletId: W(p.walletId) ? p.walletId : S.data.wallets[0].id, toWalletId: '', categoryId: p.categoryId || '', note: p.note || '', createdAt: new Date().toISOString() }, true);
+    advance(p); commit(); closeSheet(); toast('Đã ghi giao dịch ✓');
+  };
+}
+
+/* ---------- mục tiêu tiết kiệm ---------- */
+function monthSaved() { const m = todayStr().slice(0, 7); let v = 0; S.data.transactions.forEach(t => { if (monthOf(t.date) === m) { if (t.type === 'income') v += +t.amount; else if (t.type === 'expense') v -= +t.amount; } }); return v; }
+function goalCard() {
+  const g = S.data.goals[0];
+  if (!g) return `<div class="card pad"><div class="ch"><b>Mục tiêu tiết kiệm</b></div><div class="note" style="margin:0 0 8px">Đặt số tiền muốn tiết kiệm mỗi tháng để theo dõi tiến độ.</div><button class="btn block" data-act="goalForm" style="margin:0">Đặt mục tiêu</button></div>`;
+  const saved = monthSaved(), amt = +g.amount || 1, pc = Math.max(0, Math.min(100, saved / amt * 100)), now = new Date(), left = lastDay(now.getFullYear(), now.getMonth() + 1) - now.getDate();
+  return `<div class="card pad" data-act="goalForm" style="cursor:pointer"><div class="ch"><b>${esc(g.name || 'Mục tiêu tiết kiệm')}</b><span class="${saved >= amt ? 'inc' : ''}" style="font-weight:600">${Math.round(pc)}%</span></div><div class="prog"><div style="width:${pc}%"></div></div><div class="k2"><span>Đã tiết kiệm tháng này</span><b>${money(saved)}</b></div><div class="k2"><span>Mục tiêu</span><b>${money(amt)}</b></div><div class="k2"><span>${saved >= amt ? 'Đã hoàn thành 🎉' : `Còn lại · ${left} ngày`}</span><b>${saved >= amt ? '' : money(amt - saved)}</b></div></div>`;
+}
+function goalForm() {
+  const ex = S.data.goals[0], f = { name: ex ? ex.name : 'Tiết kiệm hằng tháng', amount: ex ? +ex.amount : 0 };
+  const body = openSheet('Mục tiêu tiết kiệm', `<p class="note" style="margin-top:0">Tiết kiệm = tổng thu trừ tổng chi trong tháng.</p><label>Tên mục tiêu</label><input id="g_n" value="${esc(f.name)}"><label>Số tiền mỗi tháng</label><div class="amtbox"><input id="g_a" inputmode="numeric" placeholder="5.000.000" value="${fmtNum(f.amount)}"><span>₫</span><button type="button" id="g_000">000</button></div><div class="btns">${ex ? '<button class="btn danger" id="g_del">Xóa</button>' : ''}<button class="btn pri" id="g_ok">Lưu</button></div>`);
+  body.oninput = e => { if (e.target.id === 'g_a') { f.amount = parseNum(e.target.value); e.target.value = fmtNum(f.amount); } else if (e.target.id === 'g_n') f.name = e.target.value; };
+  body.onclick = async e => {
+    const el = e.target.closest('button'); if (!el) return;
+    if (el.id === 'g_000') { f.amount = (f.amount || 0) * 1000; $('#g_a').value = fmtNum(f.amount); }
+    else if (el.id === 'g_del') { if (await ask('Xóa mục tiêu này?')) { del('Goals', ex.id); closeSheet(); } }
+    else if (el.id === 'g_ok') { if (!(f.amount > 0)) return toast('Nhập số tiền'); put('Goals', { id: ex ? ex.id : 'goal1', name: f.name.trim() || 'Tiết kiệm hằng tháng', amount: f.amount }); closeSheet(); toast('Đã lưu ✓'); }
+  };
+}
+
+/* ---------- thông báo đẩy (Web Push) ---------- */
+const PUSH_DEF = 'https:' + '/' + '/royal-feather-bc67.phitruongcd15.workers.dev';
+const pushUrl = () => String(S.cfg.push || PUSH_DEF || '').replace(/\/+$/, '');
+const swOK = () => 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && !/googleusercontent|script\.google/.test(location.host);
+const pushOK = () => swOK() && 'PushManager' in window && 'Notification' in window;
+const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = () => navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+const b64u = s => { const b = atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+const swReady = () => Promise.race([navigator.serviceWorker.ready, new Promise((_, r) => setTimeout(() => r(new Error('Service worker chưa sẵn sàng, thử lại sau vài giây')), 6000))]);
+const PREFS = [['remind', 'Nhắc ghi chép lúc 21:00', 'Chỉ khi hôm nay chưa có giao dịch'], ['cheer', 'Động viên cuối ngày', 'So chi tiêu hôm nay với mức trung bình'], ['goal', 'Tiến độ mục tiêu tiết kiệm', 'Sáng thứ Hai hằng tuần'], ['due', 'Khoản đến hạn lúc 08:00', 'Trước 1 ngày và khi quá hạn']];
+async function notifSheet() {
+  const body = openSheet('Thông báo', '<p class="note">Đang kiểm tra…</p>');
+  let sub = null, err = '';
+  if (!swOK()) err = 'Thông báo đẩy chỉ dùng được trên bản PWA cài từ GitHub Pages.';
+  else if (!pushOK()) err = isIOS() && !standalone() ? 'Hãy thêm Sổ Thu Chi vào Màn hình chính (nút Chia sẻ → Thêm vào MH chính), mở app từ biểu tượng đó rồi bật thông báo.' : 'Trình duyệt này không hỗ trợ thông báo đẩy.';
+  else { try { sub = await (await swReady()).pushManager.getSubscription(); } catch (e) { err = e.message; } }
+  const pr = { remind: true, cheer: true, goal: true, due: true, ...(S.data.prefs || {}) };
+  const draw = () => {
+    body.innerHTML = `${err ? `<p class="note" style="margin-top:0;color:var(--exp)">${esc(err)}</p>` : ''}
+      ${pushUrl() ? '' : '<label>URL máy chủ thông báo (Cloudflare Worker)</label><input id="n_u" placeholder="https:&#47;&#47;so-thu-chi-push.xxx.workers.dev" autocapitalize="off" autocorrect="off">'}
+      <div class="row" style="padding-left:0;padding-right:0;cursor:default"><div class="mid"><b>Thông báo trên máy này</b><small>${sub ? 'Đang bật' : 'Đang tắt'}</small></div><button class="tgl ${sub ? 'on' : ''}" id="n_main" aria-label="Bật tắt"></button></div>
+      ${PREFS.map(([k, l, s]) => `<div class="row" style="padding-left:0;padding-right:0;cursor:default"><div class="mid"><b>${l}</b><small>${s}</small></div><button class="tgl ${pr[k] ? 'on' : ''}" data-p="${k}" aria-label="${l}"></button></div>`).join('')}
+      ${sub ? '<button class="btn block" id="n_test">Gửi thử một thông báo</button>' : ''}
+      <p class="note">Thông báo được gửi từ Cloudflare Worker theo lịch hằng ngày. Dữ liệu vẫn nằm trong Google Sheet của bạn.</p>`;
+  };
+  draw();
+  body.onclick = async e => {
+    const el = e.target.closest('button'); if (!el) return;
+    try {
+      if (el.dataset.p) { pr[el.dataset.p] = !pr[el.dataset.p]; S.data.prefs = { ...pr }; save('sc_data', S.data); draw(); await api('setPrefs', { prefs: pr }); }
+      else if (el.id === 'n_main') {
+        if (err && !sub) return toast(err);
+        const u = $('#n_u'); if (u && u.value.trim()) { S.cfg.push = u.value.trim(); save('sc_cfg', S.cfg); }
+        if (!pushUrl()) return toast('Nhập URL máy chủ thông báo');
+        const reg = await swReady();
+        if (sub) { const ep = sub.endpoint; await sub.unsubscribe(); sub = null; try { await api('pushUnsub', { endpoint: ep }); } catch (x) {} toast('Đã tắt thông báo'); }
+        else {
+          if (await Notification.requestPermission() !== 'granted') return toast('Bạn chưa cho phép thông báo trong cài đặt iPhone');
+          const j = await (await fetch(pushUrl() + '/vapid')).json();
+          sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(j.key) });
+          await api('pushSub', { sub: sub.toJSON() });
+          await api('setPrefs', { prefs: pr }); toast('Đã bật thông báo ✓');
+        }
+        draw();
+      } else if (el.id === 'n_test') {
+        const r = await fetch(pushUrl() + '/test', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ key: S.cfg.key, sub: sub.toJSON() }) });
+        const j = await r.json(); toast(j.ok ? 'Đã gửi, chờ vài giây…' : (j.error || 'Gửi thất bại'));
+      }
+    } catch (x) { toast(x.message || 'Có lỗi xảy ra'); }
+  };
+}
 
 /* ---------- khởi động ---------- */
 render();
