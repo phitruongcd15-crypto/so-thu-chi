@@ -72,7 +72,7 @@ const fm = n => Math.round(Math.abs(n)).toString().replace(/\B(?=(\d{3})+(?!\d))
 const sumDay = (txs, f, t, type) => txs.filter(x => x.date >= f && x.date <= t && x.type === type).reduce((s, x) => s + (+x.amount || 0), 0);
 
 function buildMessages(job, data, now = Date.now()) {
-  const prefs = { remind: true, cheer: true, goal: true, due: true, ...(data.prefs || {}) }, txs = data.transactions || [], today = vnToday(now), out = [];
+  const prefs = { remind: true, cheer: true, goal: true, due: true, wish: true, ...(data.prefs || {}) }, txs = data.transactions || [], today = vnToday(now), out = [];
   if (job === 'evening') {
     const has = txs.some(x => x.date === today && x.type !== 'transfer');
     if (!has) { if (prefs.remind) out.push({ title: 'Sổ Thu Chi', body: 'Hôm nay bạn chưa ghi khoản chi nào. Có quên gì không?', tag: 'remind' }); }
@@ -97,6 +97,10 @@ function buildMessages(job, data, now = Date.now()) {
         : pc >= 80 ? `Mục tiêu tiết kiệm ${fm(g.amount)} tháng này: đã đạt ${fm(saved)} (${pc}%). Sắp hoàn thành rồi!`
         : `Mục tiêu tiết kiệm ${fm(g.amount)} tháng này: đã đạt ${saved > 0 ? fm(saved) : '0 ₫'} (${Math.max(0, pc)}%). Cố lên bạn!`;
       out.push({ title: 'Sổ Thu Chi', body, tag: 'goal' });
+    }
+    if (prefs.wish && dow === 1) {
+      const old = (data.planned || []).filter(p => !p.due && p.status !== 'done' && p.status !== 'cancel' && p.type !== 'income' && p.createdAt && now - Date.parse(p.createdAt) > 30 * 86400e3);
+      if (old.length) out.push({ title: 'Sổ Thu Chi', body: `Có ${old.length} khoản cần mua đã chờ hơn 30 ngày (tổng ${fm(old.reduce((t, p) => t + (+p.amount || 0), 0))}). Bạn còn cần mua không?`, tag: 'wish' });
     }
   }
   return out;
