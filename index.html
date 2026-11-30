@@ -789,7 +789,8 @@ function viewBudget() {
   items.forEach(it => { it.spent = list.filter(t => !it.b.categoryId || inCat(t, it.b.categoryId)).reduce((s, t) => s + +t.amount, 0); });
   const sal = salaryFor(m), pl = plannedIn(m, sal), thu = (sal ? sal.a : 0) + pl.reduce((s, p) => s + (+p.amount || 0), 0);
   const catItems = items.filter(it => it.b.categoryId && !it.off), use = catItems.length ? catItems : items.filter(it => !it.off);
-  const limSum = use.reduce((s, it) => s + it.lim, 0), over = use.reduce((s, it) => s + Math.max(0, it.spent - it.lim), 0), sav = thu - spentAll;
+  const tot = items.find(it => !it.b.categoryId && !it.off), detLim = catItems.reduce((s, it) => s + it.lim, 0);
+  const limSum = tot ? tot.lim : use.reduce((s, it) => s + it.lim, 0), over = tot ? Math.max(0, spentAll - tot.lim) : use.reduce((s, it) => s + Math.max(0, it.spent - it.lim), 0), sav = thu - spentAll;
   let h = monthNav();
   if (!PF().sal && !PF().salAsked) h += `<div class="card pad"><b>Lương hàng tháng của bạn?</b><div class="note" style="margin:4px 0 8px">Dùng làm thu nhập mặc định mỗi tháng để tính tiết kiệm. Sửa lại được bất cứ lúc nào.</div><div class="amtbox"><input id="sal_in" inputmode="numeric" placeholder="0" oninput="this.value=fmtNum(parseNum(this.value))"><span>₫</span></div><div style="display:flex;gap:8px;margin-top:8px"><button class="btn pri" data-act="salSave" style="flex:1;margin:0">Lưu</button><button class="btn" data-act="salSkip" style="margin:0">Để sau</button></div></div>`;
   /* thu nhập + tiết kiệm */
@@ -819,17 +820,22 @@ function viewBudget() {
   else {
     const [y, mo] = m.split('-').map(Number), dim = new Date(y, mo, 0).getDate(), left = isCur ? dim - new Date().getDate() + 1 : 0;
     const cnt = {}; items.forEach(it => { const g = grpRoot(it.b.categoryId); cnt[g] = (cnt[g] || 0) + 1; });
+    const sm = S.bs || 'struct', ov = it => it.spent - it.lim, pc = it => it.lim ? it.spent / it.lim : 0;
+    let ordered = items.filter(it => it.b.categoryId);
+    if (sm === 'pct') ordered.sort((a, b) => (a.off - b.off) || pc(b) - pc(a)); else if (sm === 'amt') ordered.sort((a, b) => (a.off - b.off) || ov(b) - ov(a));
+    const tt = items.find(it => !it.b.categoryId); if (tt) ordered.unshift(tt);
+    h += `<div class="seg" style="margin:0 0 8px">${[['struct', 'Theo danh mục'], ['pct', '% vượt'], ['amt', 'Số tiền vượt']].map(([k, l]) => `<button class="${sm === k ? 'on' : ''}" data-act="bSort" data-v="${k}">${l}</button>`).join('')}</div>`;
     let last = null, body = '';
-    items.forEach(it => {
+    ordered.forEach(it => {
       const c = C(it.b.categoryId), kid = c && parentOf(c), g = grpRoot(it.b.categoryId);
-      if (it.b.categoryId && g !== last && (kid || cnt[g] > 1)) body += `<div class="bgh">${esc(gicon(g))} ${esc(gname(g))}</div>`;
+      if (sm === 'struct' && it.b.categoryId && g !== last && (kid || cnt[g] > 1)) body += `<div class="bgh">${esc(gicon(g))} ${esc(gname(g))}</div>`;
       last = g;
       const tag = it.one ? '<span class="chip">Riêng tháng này</span>' : it.off ? '<span class="chip">Tắt tháng này</span>' : '';
-      const nm = it.b.categoryId ? esc(c ? c.name : 'Chưa phân loại') : 'Tổng chi tiêu', ic = it.b.categoryId ? esc(c ? c.icon : '❓') : '💼', pad = kid ? 'padding-left:30px;' : '';
+      const nm = it.b.categoryId ? esc(c ? c.name : 'Chưa phân loại') : 'Tổng chi tiêu', ic = it.b.categoryId ? esc(c ? c.icon : '❓') : '💼', pad = kid && sm === 'struct' ? 'padding-left:30px;' : '';
       if (it.off) { body += `<div class="bud" data-act="editBudget" data-id="${esc(it.b.id)}" style="${pad}opacity:.55"><div class="top"><div class="ico" style="background:var(--bg)">${ic}</div><div class="mid"><b>${nm} ${tag}</b><small>Đã chi ${money(it.spent)} · không tính ngân sách</small></div></div></div>`; return; }
       const lim = it.lim, pct = lim ? it.spent / lim * 100 : 0, rest = lim - it.spent, cls = pct >= 100 ? 'o' : pct >= 80 ? 'w' : '';
       const tip = rest < 0 ? `Vượt ${money(-rest)}` : `Còn ${money(rest)}` + (isCur && left ? ` · nên chi ≤ ${money(rest / left)}/ngày` : '');
-      body += `<div class="bud" data-act="editBudget" data-id="${esc(it.b.id)}" style="${pad}"><div class="top"><div class="ico" style="background:var(--bg)">${ic}</div><div class="mid"><b>${nm} ${tag}</b><small>${money(it.spent)} / ${money(lim)}</small></div><div class="amt">${Math.round(pct)}%</div></div><div class="prog ${cls}"><div style="width:${Math.min(100, pct)}%"></div></div><div class="sub"><span class="${rest < 0 ? 'exp' : ''}">${tip}</span></div></div>`;
+      body += `<div class="bud" data-act="editBudget" data-id="${esc(it.b.id)}" style="${pad}"><div class="top"><div class="ico" style="background:var(--bg)">${ic}</div><div class="mid"><b>${nm} ${tag}</b><small>${money(it.spent)} / ${money(lim)}</small></div><div class="amt">${Math.round(pct)}%</div></div><div class="prog ${cls}"><div style="width:${Math.min(100, pct)}%"></div></div><div class="sub"><span class="${rest < 0 ? 'exp' : ''}">${tip}</span></div>${!it.b.categoryId && detLim ? `<div class="sub"><span>Các mục chi tiết: ${money(detLim)} · ${lim >= detLim ? 'Chưa phân bổ ' + money(lim - detLim) : 'Các mục vượt tổng ' + money(detLim - lim)}</span></div>` : ''}</div>`;
     });
     h += `<div class="card">${body}</div>`;
   }
@@ -1189,7 +1195,7 @@ const ACT = {
   addWallet: () => walletForm(), editWallet: el => walletForm(el.dataset.id),
   cats: catList, addCat: () => catForm(), editCat: el => catForm(el.dataset.id),
   addBudget: () => budgetForm(), editBudget: el => budgetForm(el.dataset.id),
-  salForm: () => salForm(), bTog: el => { S.bm = el.dataset.v; render(); },
+  salForm: () => salForm(), bSort: el => { S.bs = el.dataset.v; render(); }, bTog: el => { S.bm = el.dataset.v; render(); },
   salSave: () => { const v = parseNum($('#sal_in').value); if (!(v > 0)) return toast('Nhập số tiền lương'); setPref('sal', [{ m: S.month, a: v }]); toast('Đã lưu ✓'); },
   salSkip: () => setPref('salAsked', true),
   goBGrp: el => { S.rp = { type: 'month', anchor: S.month + '-01', from: '', to: '' }; pushPage({ t: 'grp', cat: el.dataset.c, mode: 'detail' }); },
