@@ -195,6 +195,8 @@ input[type=checkbox]{width:auto}
 .tgl{width:46px;height:28px;border-radius:14px;background:var(--line);position:relative;flex:none;transition:background .15s}
 .tgl:after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:left .15s}
 .tgl.on{background:var(--pri)}.tgl.on:after{left:21px}
+.chip{display:inline-block;font-size:11px;line-height:16px;padding:0 7px;border-radius:9px;background:rgba(120,120,120,.15);color:var(--muted)}
+.mini{height:4px;border-radius:2px;background:var(--line);margin-top:6px;overflow:hidden}.mini i{display:block;height:100%;background:var(--exp)}
 .btn2{font-size:12px;padding:4px 10px;border-radius:8px;border:1px solid var(--line);margin-top:4px;background:var(--card)}
 .k2{display:flex;justify-content:space-between;font-size:13px;padding:3px 0}.k2>span:first-child{color:var(--muted)}.k2.t{border-top:1px solid var(--line);margin-top:4px;padding-top:7px;font-size:14px}
 .pj{margin-top:8px;border-top:1px solid var(--line);padding-top:8px}
@@ -1049,7 +1051,7 @@ const ACT = {
     if (to < from) [from, to] = [to, from];
     S.rp = { type: 'custom', anchor: from, from, to }; popPage();
   },
-  planPage: () => pushPage({ t: 'plan' }), planForm: el => planForm(el.dataset.id), planDone: el => planDone(el.dataset.id),
+  planPage: () => { S.pt = 'up'; pushPage({ t: 'plan' }); }, wishPage: () => { S.pt = 'wish'; pushPage({ t: 'plan' }); }, wishAct: el => wishAct(el.dataset.id), planForm: el => planForm(el.dataset.id), planDone: el => planDone(el.dataset.id),
   planF: el => { S.pf = el.dataset.v; renderPage(); }, planT: el => { S.pt = el.dataset.v; renderPage(); },
   goalForm, notif: notifSheet,
   fmt: () => { FMT = FMT === 'en' ? 'vi' : 'en'; save('sc_fmt', FMT); render(); },
@@ -1080,35 +1082,74 @@ function nextDue(due, rep) {
 }
 const dueDiff = due => Math.round((D(due) - D(todayStr())) / 86400000);
 function dueLabel(due) { const d = dueDiff(due); return d < 0 ? `Quá hạn ${-d} ngày` : d === 0 ? 'Hôm nay' : d === 1 ? 'Ngày mai' : `Còn ${d} ngày`; }
-const pendingPlans = () => S.data.planned.filter(p => p.status !== 'done').sort((a, b) => a.due.localeCompare(b.due));
+const planOpen = p => p.status !== 'done' && p.status !== 'cancel';
+const pendingPlans = () => S.data.planned.filter(p => p.due && planOpen(p)).sort((a, b) => a.due.localeCompare(b.due));
+const wishList = () => S.data.planned.filter(p => !p.due && planOpen(p)).sort((a, b) => (+b.amount || 0) - (+a.amount || 0));
+const waitDays = p => { const t = Date.parse(p.createdAt || ''); return t ? Math.max(0, Math.floor((Date.now() - t) / 86400000)) : 0; };
+const wishTotal = l => l.reduce((s, p) => s + (p.type === 'income' ? 0 : +p.amount || 0), 0);
 function advance(p) {
   if (p.repeat) put('Planned', { ...p, due: nextDue(p.due, p.repeat) }, true);
   else put('Planned', { ...p, status: 'done' }, true);
 }
-function planRow(p, withBtn) {
-  const isI = p.type === 'income', c = C(p.categoryId), late = p.status !== 'done' && p.due < todayStr();
-  const sub = p.status === 'done' ? `${dmy(p.due)} · đã xong` : `<span style="${late ? 'color:var(--exp)' : ''}">${dueLabel(p.due)}</span> · ${dm(p.due)} · ${repLabel(p.repeat)}`;
-  return `<div class="row" data-act="planForm" data-id="${esc(p.id)}"><div class="ico" style="background:${isI ? 'rgba(42,157,74,.15)' : icoBg(p.categoryId || p.id)}">${esc(c ? c.icon : (isI ? '💰' : '🧾'))}</div><div class="mid"><b>${esc(p.note || (c ? c.name : (isI ? 'Khoản thu' : 'Khoản chi')))}</b><small>${sub}</small></div><div style="text-align:right"><div class="amt ${isI ? 'blue' : 'exp'}">${isI ? '+' : '-'}${money(p.amount)}</div>${withBtn && p.status !== 'done' ? `<button class="btn2" data-act="planDone" data-id="${esc(p.id)}">${isI ? 'Đã nhận' : 'Đã trả'}</button>` : ''}</div></div>`;
+function planRow(p, withBtn, share) {
+  const isI = p.type === 'income', c = C(p.categoryId), wish = !p.due, open = planOpen(p), late = open && !wish && p.due < todayStr();
+  const chip = c ? `<span class="chip">${esc(c.name)}</span> ` : '';
+  const sub = p.status === 'cancel' ? 'Không mua nữa' : p.status === 'done' ? `${wish ? 'Đã mua' : dmy(p.due)} · đã xong` : wish ? `${chip}Chờ ${waitDays(p)} ngày` : `<span style="${late ? 'color:var(--exp)' : ''}">${dueLabel(p.due)}</span> · ${dm(p.due)} · ${repLabel(p.repeat)}`;
+  const bar = share != null ? `<div class="mini"><i style="width:${Math.max(2, Math.round(share))}%"></i></div>` : '';
+  const act = wish && open ? 'wishAct' : 'planForm';
+  return `<div class="row" data-act="${act}" data-id="${esc(p.id)}"><div class="ico" style="background:${isI ? 'rgba(42,157,74,.15)' : icoBg(p.categoryId || p.id)}">${esc(c ? c.icon : (isI ? '💰' : '🛒'))}</div><div class="mid"><b>${esc(p.note || (c ? c.name : (isI ? 'Khoản thu' : 'Khoản chi')))}</b><small>${sub}</small>${bar}</div><div style="text-align:right"><div class="amt ${isI ? 'blue' : 'exp'}" style="${p.status === 'cancel' ? 'text-decoration:line-through;opacity:.6' : ''}">${isI ? '+' : '-'}${money(p.amount)}</div>${withBtn && open && !wish ? `<button class="btn2" data-act="planDone" data-id="${esc(p.id)}">${isI ? 'Đã nhận' : 'Đã trả'}</button>` : ''}</div></div>`;
 }
 function homePlan() {
-  const pl = pendingPlans(); if (!pl.length) return `<div class="card pad"><div class="ch"><b>Dự kiến thu chi</b><button class="gl" data-act="planPage">Mở</button></div><div class="note" style="margin:0 0 8px">Ghi trước các khoản sắp thu hoặc chi như tiền điện, lương, tiền thuê nhà.</div><button class="btn block" data-act="planForm" style="margin:0">＋ Thêm dự kiến</button></div>`;
+  const pl = pendingPlans(), ws = wishList();
+  const wl = ws.length ? `<div class="row" data-act="wishPage" style="padding-left:0;padding-right:0"><div class="ico" style="background:rgba(240,160,40,.18)">🛒</div><div class="mid"><b>Cần mua · ${ws.length} khoản</b><small>Chưa có ngày</small></div><div class="amt exp">-${money(wishTotal(ws))}</div></div>` : '';
+  if (!pl.length && ws.length) return `<div class="card pad"><div class="ch"><b>Dự kiến thu chi</b><button class="gl" data-act="planPage">Mở</button></div>${wl}</div>`;
+  if (!pl.length) return `<div class="card pad"><div class="ch"><b>Dự kiến thu chi</b><button class="gl" data-act="planPage">Mở</button></div><div class="note" style="margin:0 0 8px">Ghi trước các khoản sắp thu hoặc chi như tiền điện, lương, tiền thuê nhà.</div><button class="btn block" data-act="planForm" style="margin:0">＋ Thêm dự kiến</button></div>`;
   const now = new Date(), end = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(lastDay(now.getFullYear(), now.getMonth() + 1))}`;
   let inc = 0, exp = 0; pl.forEach(p => { if (p.due <= end) { if (p.type === 'income') inc += +p.amount; else exp += +p.amount; } });
   const late = pl.filter(p => p.due < todayStr()).length;
-  return `<div class="card pad" style="${late ? 'border:1px solid var(--warn)' : ''}"><div class="ch"><b>Sắp đến hạn</b><button class="gl" data-act="planPage">Xem tất cả${late ? ` · ${late} quá hạn` : ''}</button></div>${pl.slice(0, 3).map(p => planRow(p, false).replace('class="row"', 'class="row" style="padding-left:0;padding-right:0"')).join('')}<div class="pj"><div class="k2"><span>Còn phải thu tháng này</span><b class="blue">+${money(inc)}</b></div><div class="k2"><span>Còn phải chi tháng này</span><b class="exp">-${money(exp)}</b></div><div class="k2 t"><span>Số dư dự kiến cuối tháng</span><b>${money(totalBal() + inc - exp)}</b></div></div></div>`;
+  return `<div class="card pad" style="${late ? 'border:1px solid var(--warn)' : ''}"><div class="ch"><b>Sắp đến hạn</b><button class="gl" data-act="planPage">Xem tất cả${late ? ` · ${late} quá hạn` : ''}</button></div>${pl.slice(0, 3).map(p => planRow(p, false).replace('class="row"', 'class="row" style="padding-left:0;padding-right:0"')).join('')}${wl}<div class="pj"><div class="k2"><span>Còn phải thu tháng này</span><b class="blue">+${money(inc)}</b></div><div class="k2"><span>Còn phải chi tháng này</span><b class="exp">-${money(exp)}</b></div><div class="k2 t"><span>Số dư dự kiến cuối tháng</span><b>${money(totalBal() + inc - exp)}</b></div></div></div>`;
 }
 PAGES.plan = () => {
   const today = todayStr(), f = S.pf, t = S.pt, mine = S.data.planned.filter(p => f === 'all' || p.type === f);
-  const late = mine.filter(p => p.status !== 'done' && p.due < today), up = mine.filter(p => p.status !== 'done' && p.due >= today), done = mine.filter(p => p.status === 'done');
-  const list = (t === 'late' ? late : t === 'done' ? done : up).slice().sort((a, b) => t === 'done' ? b.due.localeCompare(a.due) : a.due.localeCompare(b.due));
+  const late = mine.filter(p => planOpen(p) && p.due && p.due < today), up = mine.filter(p => planOpen(p) && p.due && p.due >= today), wish = mine.filter(p => planOpen(p) && !p.due).sort((a, b) => (+b.amount || 0) - (+a.amount || 0));
+  const done = mine.filter(p => p.status === 'done'), canc = mine.filter(p => p.status === 'cancel');
   const chips = (act, cur, arr) => `<div class="seg" style="margin:0 0 8px">${arr.map(([k, l]) => `<button class="${cur === k ? 'on' : ''}" data-act="${act}" data-v="${k}">${l}</button>`).join('')}</div>`;
-  return `<div class="phd"><div class="prow">${backBtn('')}<b class="pt">Dự kiến thu chi</b><button class="pb ic" data-act="planForm" aria-label="Thêm">＋</button></div></div><div class="pbody">${chips('planF', f, [['all', 'Tất cả'], ['expense', 'Chi'], ['income', 'Thu']])}${chips('planT', t, [['up', 'Sắp tới ' + up.length], ['late', 'Quá hạn ' + late.length], ['done', 'Đã xong']])}${list.length ? `<div class="card">${list.map(p => planRow(p, true)).join('')}</div>` : `<div class="empty"><i>🗓️</i>${t === 'done' ? 'Chưa có khoản nào hoàn tất.' : 'Không có khoản nào.<br>Bấm ＋ để thêm dự kiến.'}</div>`}</div>`;
+  let list, top = '', empty = 'Không có khoản nào.<br>Bấm ＋ để thêm dự kiến.', tot = 0;
+  if (t === 'wish') {
+    list = wish; tot = wishTotal(wish); const inc = wish.filter(p => p.type === 'income').reduce((s, p) => s + (+p.amount || 0), 0);
+    if (wish.length) top = `<div class="card pad"><div class="k2"><span>Tổng cần chi</span><b class="exp">-${money(tot)}</b></div><div class="k2 t"><span>Số dư sau khi mua hết</span><b>${money(totalBal() + inc - tot)}</b></div><div class="note" style="margin:6px 0 0">Xếp theo số tiền, cao xuống thấp. Bấm vào khoản để mua, đặt ngày hoặc bỏ.</div></div>`;
+    empty = 'Chưa có khoản cần mua.<br>Bấm ＋ rồi bỏ trống ngày để ghi nhu cầu.';
+  } else if (t === 'cancel') {
+    list = canc.slice().sort((a, b) => (+b.amount || 0) - (+a.amount || 0)); const sv = wishTotal(canc);
+    if (canc.length) top = `<div class="card pad"><div class="k2 t" style="border:0;margin:0;padding:0"><span>Đã tiết kiệm nhờ không mua</span><b class="inc">${money(sv)}</b></div></div>`;
+    empty = 'Chưa có khoản nào bị hủy.';
+  } else if (t === 'done') { list = done.slice().sort((a, b) => (b.due || '').localeCompare(a.due || '')); empty = 'Chưa có khoản nào hoàn tất.'; }
+  else if (t === 'late') list = late.slice().sort((a, b) => a.due.localeCompare(b.due));
+  else list = up.slice().sort((a, b) => a.due.localeCompare(b.due));
+  const rows = list.map(p => planRow(p, true, t === 'wish' && tot > 0 && p.type !== 'income' ? (+p.amount || 0) / tot * 100 : null)).join('');
+  return `<div class="phd"><div class="prow">${backBtn('')}<b class="pt">Dự kiến thu chi</b><button class="pb ic" data-act="planForm" aria-label="Thêm">＋</button></div></div><div class="pbody">${chips('planF', f, [['all', 'Tất cả'], ['expense', 'Chi'], ['income', 'Thu']])}${chips('planT', t, [['up', 'Sắp tới ' + up.length], ['late', 'Quá hạn ' + late.length], ['wish', 'Cần mua ' + wish.length]])}${chips('planT', t, [['done', 'Đã xong'], ['cancel', 'Đã hủy ' + canc.length]])}${top}${list.length ? `<div class="card">${rows}</div>` : `<div class="empty"><i>🗓️</i>${empty}</div>`}</div>`;
 };
+function wishAct(id) {
+  const p = S.data.planned.find(x => x.id === id); if (!p) return;
+  const body = openSheet(p.note || gname(p.categoryId) || 'Khoản cần mua', `<p class="note" style="margin-top:0">${p.type === 'income' ? '+' : '-'}${money(p.amount)} · đã chờ ${waitDays(p)} ngày</p>
+    <button class="btn pri block" id="w_buy" style="margin-top:8px">${p.type === 'income' ? 'Đã nhận · ghi vào giao dịch' : 'Đã mua · ghi vào giao dịch'}</button>
+    <button class="btn block" id="w_date" style="margin-top:8px">Đặt ngày</button>
+    <button class="btn block" id="w_edit" style="margin-top:8px">Sửa tên, danh mục hoặc số tiền</button>
+    <button class="btn block" id="w_cancel" style="margin-top:8px">Không mua nữa · tính vào tiết kiệm</button>
+    <button class="btn danger block" id="w_del" style="margin-top:8px">Xóa hẳn</button>`);
+  body.onclick = async e => {
+    const i = e.target.closest('button')?.id; if (!i) return;
+    if (i === 'w_buy') { closeSheet(); setTimeout(() => planDone(id), 300); }
+    else if (i === 'w_date' || i === 'w_edit') { closeSheet(); setTimeout(() => planForm(id), 300); }
+    else if (i === 'w_cancel') { if (await ask('Không mua khoản này nữa? Số tiền sẽ tính vào mục đã tiết kiệm.', 'Không mua')) { put('Planned', { ...p, status: 'cancel' }); closeSheet(); toast('Đã chuyển sang Đã hủy'); } }
+    else if (i === 'w_del') { if (await ask('Xóa hẳn khoản này?')) { del('Planned', id); closeSheet(); toast('Đã xóa'); } }
+  };
+}
 function planForm(id) {
   const ex = id && S.data.planned.find(p => p.id === id), wallets = S.data.wallets;
   if (!wallets.length) return toast('Chưa có ví – hãy đồng bộ trước');
-  const f = ex ? { ...ex, amount: +ex.amount, note: ex.note || '' } : { type: 'expense', amount: 0, note: '', categoryId: '', walletId: S.wallet !== 'all' ? S.wallet : wallets[0].id, due: todayStr(), repeat: 'month' };
-  const body = openSheet(ex ? 'Sửa dự kiến' : 'Thêm dự kiến', '');
+  const f = ex ? { ...ex, amount: +ex.amount, note: ex.note || '' } : { type: 'expense', amount: 0, note: '', categoryId: '', walletId: S.wallet !== 'all' ? S.wallet : wallets[0].id, due: S.pt === 'wish' ? '' : todayStr(), repeat: S.pt === 'wish' ? '' : 'month' };
+  const body = openSheet(ex ? 'Sửa dự kiến' : (S.pt === 'wish' ? 'Thêm khoản cần mua' : 'Thêm dự kiến'), '');
   const wopts = wallets.map(w => `<option value="${esc(w.id)}" ${w.id === f.walletId ? 'selected' : ''}>${esc(w.icon)} ${esc(w.name)}</option>`).join('');
   const draw = () => {
     const cc = C(f.categoryId), ccp = parentOf(cc);
@@ -1118,23 +1159,24 @@ function planForm(id) {
       <label>Tên / ghi chú</label><input id="p_n" placeholder="Ví dụ: Tiền điện" value="${esc(f.note)}">
       <label>${f.type === 'income' ? 'Vào ví' : 'Từ ví'}</label><select id="p_w">${wopts}</select>
       <label>${f.type === 'income' ? 'Ngày dự kiến nhận' : 'Ngày đến hạn'}</label><input type="date" id="p_d" value="${esc(f.due)}">
-      <label>Lặp lại</label><select id="p_r">${REPEATS.map(([k, l]) => `<option value="${k}" ${k === (f.repeat || '') ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      ${f.due ? '<button type="button" class="btn block" id="p_nd" style="margin:8px 0 0">Chưa có ngày · chuyển vào Cần mua</button>' : '<p class="note" style="margin:6px 0 0">Để trống nếu chưa biết khi nào mua. Khoản này sẽ vào mục Cần mua.</p>'}
+      ${f.due ? `<label>Lặp lại</label><select id="p_r">${REPEATS.map(([k, l]) => `<option value="${k}" ${k === (f.repeat || '') ? 'selected' : ''}>${l}</option>`).join('')}</select>` : ''}
       <div class="btns">${ex ? '<button class="btn danger" id="p_del">Xóa</button>' : ''}${ex && f.repeat ? '<button class="btn" id="p_skip">Bỏ qua kỳ này</button>' : ''}<button class="btn pri" id="p_ok">Lưu</button></div>`;
   };
   body.oninput = e => { if (e.target.id === 'p_amt') { f.amount = parseNum(e.target.value); e.target.value = fmtNum(f.amount); } else if (e.target.id === 'p_n') f.note = e.target.value; };
-  body.onchange = e => { const i = e.target.id; if (i === 'p_w') f.walletId = e.target.value; else if (i === 'p_d') f.due = e.target.value; else if (i === 'p_r') f.repeat = e.target.value; };
+  body.onchange = e => { const i = e.target.id; if (i === 'p_w') f.walletId = e.target.value; else if (i === 'p_d') { f.due = e.target.value; if (!f.due) f.repeat = ''; else if (f.repeat === undefined) f.repeat = ''; draw(); } else if (i === 'p_r') f.repeat = e.target.value; };
   body.onclick = async e => {
     const el = e.target.closest('button'); if (!el) return;
     if (el.dataset.t) { f.type = el.dataset.t; if (C(f.categoryId)?.type !== f.type) f.categoryId = ''; draw(); }
+    else if (el.id === 'p_nd') { f.due = ''; f.repeat = ''; draw(); }
     else if (el.id === 'p_cat') pickCat(f.type, f.categoryId, cid => { f.categoryId = cid; draw(); });
     else if (el.id === 'p_000') { f.amount = (f.amount || 0) * 1000; $('#p_amt').value = fmtNum(f.amount); }
     else if (el.id === 'p_del') { if (await ask('Xóa khoản dự kiến này?')) { del('Planned', ex.id); closeSheet(); toast('Đã xóa'); } }
     else if (el.id === 'p_skip') { if (await ask('Bỏ qua kỳ này và chuyển sang kỳ sau?', 'Bỏ qua')) { advance(ex); commit(); closeSheet(); toast('Đã chuyển sang kỳ sau'); } }
     else if (el.id === 'p_ok') {
       if (!(f.amount > 0)) return toast('Nhập số tiền');
-      if (!f.due) return toast('Chọn ngày');
       if (!f.categoryId && !f.note.trim()) return toast('Chọn danh mục hoặc nhập tên');
-      put('Planned', { id: ex ? ex.id : uid('p'), type: f.type, amount: f.amount, walletId: f.walletId, categoryId: f.categoryId || '', note: f.note.trim(), due: f.due, repeat: f.repeat || '', status: ex ? ex.status : 'pending', createdAt: ex ? ex.createdAt : new Date().toISOString() });
+      put('Planned', { id: ex ? ex.id : uid('p'), type: f.type, amount: f.amount, walletId: f.walletId, categoryId: f.categoryId || '', note: f.note.trim(), due: f.due || '', repeat: f.due ? (f.repeat || '') : '', status: ex ? ex.status : 'pending', createdAt: ex ? ex.createdAt : new Date().toISOString() });
       closeSheet(); toast('Đã lưu ✓');
     }
   };
@@ -1184,14 +1226,14 @@ const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.p
 const standalone = () => navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
 const b64u = s => { const b = atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); };
 const swReady = () => Promise.race([navigator.serviceWorker.ready, new Promise((_, r) => setTimeout(() => r(new Error('Service worker chưa sẵn sàng, thử lại sau vài giây')), 6000))]);
-const PREFS = [['remind', 'Nhắc ghi chép lúc 21:00', 'Chỉ khi hôm nay chưa có giao dịch'], ['cheer', 'Động viên cuối ngày', 'So chi tiêu hôm nay với mức trung bình'], ['goal', 'Tiến độ mục tiêu tiết kiệm', 'Sáng thứ Hai hằng tuần'], ['due', 'Khoản đến hạn lúc 08:00', 'Trước 1 ngày và khi quá hạn']];
+const PREFS = [['remind', 'Nhắc ghi chép lúc 21:00', 'Chỉ khi hôm nay chưa có giao dịch'], ['cheer', 'Động viên cuối ngày', 'So chi tiêu hôm nay với mức trung bình'], ['goal', 'Tiến độ mục tiêu tiết kiệm', 'Sáng thứ Hai hằng tuần'], ['due', 'Khoản đến hạn lúc 08:00', 'Trước 1 ngày và khi quá hạn'], ['wish', 'Khoản cần mua chờ lâu', 'Sáng thứ Hai, khoản chờ quá 30 ngày']];
 async function notifSheet() {
   const body = openSheet('Thông báo', '<p class="note">Đang kiểm tra…</p>');
   let sub = null, err = '';
   if (!swOK()) err = 'Thông báo đẩy chỉ dùng được trên bản PWA cài từ GitHub Pages.';
   else if (!pushOK()) err = isIOS() && !standalone() ? 'Hãy thêm Sổ Thu Chi vào Màn hình chính (nút Chia sẻ → Thêm vào MH chính), mở app từ biểu tượng đó rồi bật thông báo.' : 'Trình duyệt này không hỗ trợ thông báo đẩy.';
   else { try { sub = await (await swReady()).pushManager.getSubscription(); } catch (e) { err = e.message; } }
-  const pr = { remind: true, cheer: true, goal: true, due: true, ...(S.data.prefs || {}) };
+  const pr = { remind: true, cheer: true, goal: true, due: true, wish: true, ...(S.data.prefs || {}) };
   const draw = () => {
     body.innerHTML = `${err ? `<p class="note" style="margin-top:0;color:var(--exp)">${esc(err)}</p>` : ''}
       ${pushUrl() ? '' : '<label>URL máy chủ thông báo (Cloudflare Worker)</label><input id="n_u" placeholder="https:&#47;&#47;so-thu-chi-push.xxx.workers.dev" autocapitalize="off" autocorrect="off">'}
