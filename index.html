@@ -195,7 +195,12 @@ input[type=checkbox]{width:auto}
 .tgl{width:46px;height:28px;border-radius:14px;background:var(--line);position:relative;flex:none;transition:background .15s}
 .tgl:after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:left .15s}
 .tgl.on{background:var(--pri)}.tgl.on:after{left:21px}
-.bgh{padding:10px 14px 2px;font-size:12px;font-weight:600;color:var(--muted)}
+.bgh{padding:10px 14px 2px;font-size:12px;font-weight:600;color:var(--muted);display:flex;justify-content:space-between}
+.rsv{margin:6px 14px 10px 30px;padding:8px 10px;border:1px dashed var(--line);border-radius:8px;cursor:pointer;font-size:13px}
+.rsv.add{text-align:center;color:var(--muted)}.rsv .rr{display:flex;justify-content:space-between;font-size:14px}.rsv .s2{font-size:12px;color:var(--muted);margin-top:2px}
+.pr{display:flex;align-items:center;gap:10px;padding:9px 4px;border-top:1px solid var(--line);font-size:14px;cursor:pointer}.pr.k{padding-left:24px}.pr.grp{background:var(--bg);border-radius:6px}.pr .n{flex:1;min-width:0}.pr .s2{font-size:12px;color:var(--muted)}
+.pill{font-size:12px;padding:2px 9px;border-radius:10px;background:var(--bg);color:var(--muted);white-space:nowrap}.pill.on{background:rgba(42,157,74,.15);color:var(--pri)}.pill.add{border:1px dashed var(--line);background:none}
+.catchip{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font-size:14px}
 .dotc{width:10px;height:10px;border-radius:50%;flex:none}
 .sopt{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin-top:8px;background:none;color:var(--text)}
 .sopt i{width:16px;height:16px;border-radius:50%;border:2px solid var(--muted);flex:none;margin-top:2px}
@@ -747,9 +752,10 @@ function schedSet(pts, m, a, scope) {
   else { p = p.filter(x => x.m < m); p.push({ m, a }); }
   return p;
 }
+const srtSort = (a, b) => (a.sort || 0) - (b.sort || 0);
 function catOrder() {
-  const o = {}, srt = (a, b) => (a.sort || 0) - (b.sort || 0); let i = 0;
-  rootsOf('expense').slice().sort(srt).forEach(r => { o[r.id] = i++; kidsOf(r.id).slice().sort(srt).forEach(k => { o[k.id] = i++; }); });
+  const o = {}; let i = 0;
+  rootsOf('expense').slice().sort(srtSort).forEach(r => { o[r.id] = i++; kidsOf(r.id).slice().sort(srtSort).forEach(k => { o[k.id] = i++; }); });
   return o;
 }
 function dedupeBudgets() {
@@ -758,17 +764,28 @@ function dedupeBudgets() {
   if (!dups.length) return;
   dups.forEach(b => del('Budgets', b.id, true)); save('sc_data', S.data); save('sc_queue', S.queue); flush();
 }
+/* ngân sách từng danh mục trong tháng m (bỏ dòng "Tổng chi tiêu" cũ) */
 function budgetsIn(m) {
   const bud = PF().bud || {}, seen = {}, out = [];
   S.data.budgets.forEach(b => {
-    const k = bkey(b); if (seen[k]) return; seen[k] = 1;
+    const k = bkey(b); if (seen[k] || !b.categoryId || !C(b.categoryId)) return; seen[k] = 1;
     const pts = bud[k]; let a, one = false, off = false, base;
     if (!pts || !pts.length) { a = +b.amount || 0; base = a; }
-    else { const v = pv(pts, m); a = v.a; one = v.one; off = v.one && !(v.a > 0); base = v.base; }
+    else { const v = pts.length ? pv(pts, m) : { a: 0 }; a = v.a; one = v.one; off = v.one && !(v.a > 0); base = v.base; }
     if (a > 0 || off) out.push({ b, k, lim: a > 0 ? a : 0, one: one && a > 0, off, base: base || 0 });
   });
   const ord = catOrder();
-  return out.sort((x, y) => (ord[x.b.categoryId] === undefined ? -1 : ord[x.b.categoryId]) - (ord[y.b.categoryId] === undefined ? -1 : ord[y.b.categoryId]));
+  return out.sort((x, y) => (ord[x.b.categoryId] || 0) - (ord[y.b.categoryId] || 0));
+}
+/* dự phòng theo nhóm cha trong tháng m: { nhómId: {lim, one, off, base} } */
+function resIn(m) {
+  const res = PF().res || {}, out = {};
+  Object.keys(res).forEach(g => {
+    const pts = res[g]; if (!pts || !pts.length || !C(g)) return;
+    const v = pv(pts, m), off = v.one && !(v.a > 0);
+    if (v.a > 0 || off) out[g] = { lim: v.a > 0 ? v.a : 0, one: v.one && v.a > 0, off, base: v.base || 0 };
+  });
+  return out;
 }
 const isSalCat = t => { const c = C(t.categoryId), p = parentOf(c); return /luong/.test(norm(c && c.name)) || (p && /luong/.test(norm(p.name))); };
 function salaryFor(m) {
@@ -781,16 +798,30 @@ function salaryFor(m) {
 }
 const plannedIn = (m, sal) => S.data.planned.filter(p => p.type === 'income' && p.due && p.due.slice(0, 7) === m && p.status !== 'cancel' && !(sal && /luong/.test(norm(p.note || gname(p.categoryId)))));
 const grpRoot = id => { const c = C(id); return c ? (parentOf(c) || c).id : ''; };
+const sumAmt = l => l.reduce((s, t) => s + (+t.amount || 0), 0);
+
+/* gom ngân sách theo nhóm cha: mục chi tiết + dự phòng */
+function budGroups(m, list) {
+  const items = budgetsIn(m), res = resIn(m), ord = catOrder(), G = {};
+  const gget = g => G[g] = G[g] || { id: g, items: [], res: null, kids: kidsOf(g).length };
+  items.forEach(it => { it.spent = sumAmt(list.filter(t => inCat(t, it.b.categoryId))); gget(grpRoot(it.b.categoryId)).items.push(it); });
+  Object.keys(res).forEach(g => { gget(g).res = res[g]; });
+  return Object.values(G).map(g => {
+    g.itemsLim = g.items.reduce((s, it) => s + it.lim, 0); g.resLim = g.res ? g.res.lim : 0; g.lim = g.itemsLim + g.resLim;
+    g.spent = sumAmt(list.filter(t => groupOf(t) === g.id));
+    g.used = Math.max(0, g.spent - g.itemsLim);
+    g.hdr = g.kids > 0 || g.items.length > 1 || g.items.some(it => grpRoot(it.b.categoryId) !== it.b.categoryId);
+    return g;
+  }).sort((a, b) => (ord[a.id] || 0) - (ord[b.id] || 0));
+}
 
 function viewBudget() {
   dedupeBudgets();
   const m = S.month, isCur = m === todayStr().slice(0, 7), list = txs(m, false).filter(t => t.type === 'expense');
-  const items = budgetsIn(m), spentAll = list.reduce((s, t) => s + +t.amount, 0);
-  items.forEach(it => { it.spent = list.filter(t => !it.b.categoryId || inCat(t, it.b.categoryId)).reduce((s, t) => s + +t.amount, 0); });
-  const sal = salaryFor(m), pl = plannedIn(m, sal), thu = (sal ? sal.a : 0) + pl.reduce((s, p) => s + (+p.amount || 0), 0);
-  const catItems = items.filter(it => it.b.categoryId && !it.off), use = catItems.length ? catItems : items.filter(it => !it.off);
-  const tot = items.find(it => !it.b.categoryId && !it.off), detLim = catItems.reduce((s, it) => s + it.lim, 0);
-  const limSum = tot ? tot.lim : use.reduce((s, it) => s + it.lim, 0), over = tot ? Math.max(0, spentAll - tot.lim) : use.reduce((s, it) => s + Math.max(0, it.spent - it.lim), 0), sav = thu - spentAll;
+  const groups = budGroups(m, list), spentAll = sumAmt(list);
+  const sal = salaryFor(m), pl = plannedIn(m, sal), thu = (sal ? sal.a : 0) + sumAmt(pl);
+  const totLim = groups.reduce((s, g) => s + g.lim, 0), itemsSum = groups.reduce((s, g) => s + g.itemsLim, 0), resSum = groups.reduce((s, g) => s + g.resLim, 0);
+  const inSpent = groups.reduce((s, g) => s + g.spent, 0), outSpent = spentAll - inSpent, over = groups.reduce((s, g) => s + Math.max(0, g.spent - g.lim), 0), sav = thu - spentAll;
   let h = monthNav();
   if (!PF().sal && !PF().salAsked) h += `<div class="card pad"><b>Lương hàng tháng của bạn?</b><div class="note" style="margin:4px 0 8px">Dùng làm thu nhập mặc định mỗi tháng để tính tiết kiệm. Sửa lại được bất cứ lúc nào.</div><div class="amtbox"><input id="sal_in" inputmode="numeric" placeholder="0" oninput="this.value=fmtNum(parseNum(this.value))"><span>₫</span></div><div style="display:flex;gap:8px;margin-top:8px"><button class="btn pri" data-act="salSave" style="flex:1;margin:0">Lưu</button><button class="btn" data-act="salSkip" style="margin:0">Để sau</button></div></div>`;
   /* thu nhập + tiết kiệm */
@@ -800,42 +831,61 @@ function viewBudget() {
     + pl.map(p => kv(`${esc(p.note || gname(p.categoryId))} <span class="chip">Dự kiến ${dm(p.due)}</span>`, money(p.amount))).join('')
     + kv('Tổng thu', money(thu), 'blue') + kv('Tổng chi thực tế', money(spentAll), 'exp')
     + `<div style="border-top:1px solid var(--line);margin:8px 0 2px"></div><div class="note" style="margin:0">Tiết kiệm tháng này</div><div style="font-size:24px;font-weight:700;color:var(${sav < 0 ? '--exp' : '--pri'})">${sav < 0 ? '-' : ''}${money(Math.abs(sav))}</div>`
-    + (limSum && thu ? kv('Nếu đúng ngân sách', money(thu - limSum)) : '')
+    + (totLim && thu ? kv('Nếu đúng ngân sách', money(thu - totLim)) : '')
     + (over > 0 ? kv('Vượt ngân sách, mất đi', '-' + money(over), 'exp') : '') + `</div>`;
+  /* hộp tổng ngân sách (tự cộng từ các nhóm) */
+  if (totLim) {
+    const left = totLim - inSpent;
+    h += `<div class="card pad"><div class="note" style="margin:0">Tổng ngân sách tháng này <span class="chip">Tự cộng từ các nhóm</span></div><div style="font-size:22px;font-weight:700">${money(totLim)}</div>`
+      + kv('Các mục chi tiết', money(itemsSum)) + kv('Dự phòng', money(resSum))
+      + kv('Đã chi (tổng thực tế)', money(spentAll), 'exp')
+      + `<div class="kv" style="padding-left:12px"><span>Trong nhóm có ngân sách</span><b>${money(inSpent)}</b></div>`
+      + (outSpent > 0 ? `<div class="kv" style="padding-left:12px"><span>Ngoài ngân sách</span><span><b class="exp">${money(outSpent)}</b> <button class="gl" data-act="outBud">Xem</button></span></div>` : '')
+      + kv('Còn lại trong ngân sách', (left < 0 ? '-' : '') + money(Math.abs(left)), left < 0 ? 'exp' : 'inc') + `</div>`;
+  } else if (outSpent > 0 && spentAll) h += `<div class="card pad"><div class="kv"><span>Chi chưa có ngân sách</span><span><b class="exp">${money(outSpent)}</b> <button class="gl" data-act="outBud">Xem</button></span></div></div>`;
   /* biểu đồ tròn + tỷ lệ */
-  const mode = S.bm === 'plan' && limSum ? 'plan' : 'spent';
-  const grpLim = {}; use.forEach(it => { const g = grpRoot(it.b.categoryId); grpLim[g] = (grpLim[g] || 0) + it.lim; });
+  const mode = S.bm === 'plan' && totLim ? 'plan' : 'spent';
+  const grpLim = {}; groups.forEach(g => { grpLim[g.id] = g.lim; });
   let rows, total;
-  if (mode === 'plan') { rows = Object.entries(grpLim).map(([id, v]) => ({ id, v })).sort((a, b) => b.v - a.v); total = limSum; }
+  if (mode === 'plan') { rows = groups.map(g => ({ id: g.id, v: g.lim })).sort((a, b) => b.v - a.v); total = totLim; }
   else { rows = catGroups(list); total = spentAll; }
-  if (spentAll || limSum) {
+  if (spentAll || totLim) {
     h += `<div class="card pad"><div class="seg" style="margin:0 0 6px">${[['spent', 'Thực chi'], ['plan', 'Ngân sách']].map(([k, l]) => `<button class="${mode === k ? 'on' : ''}" data-act="bTog" data-v="${k}">${l}</button>`).join('')}</div>${total ? pie(rows, total, true) : '<div class="empty" style="padding:6px">Không có dữ liệu</div>'}</div>`;
     if (rows.length) h += `<div class="card">${rows.map((x, i) => {
-      const lim = grpLim[x.id] || 0, sp = mode === 'spent' ? x.v : (list.filter(t => groupOf(t) === x.id).reduce((s, t) => s + +t.amount, 0)), pct = lim ? sp / lim * 100 : 0, ex = lim && sp > lim;
-      return `<div class="row" data-act="goBGrp" data-c="${esc(x.id)}"><span class="dotc" style="background:${PAL2[i % PAL2.length]};margin-right:4px"></span><div class="mid"><b>${esc(gicon(x.id))} ${esc(gname(x.id))}</b><small>${lim ? `${money(sp)} / ${money(lim)}${ex ? ` · <span style="color:var(--exp)">Vượt ${money(sp - lim)}</span>` : ''}` : `${money(sp)} · chưa đặt ngân sách`}</small>${lim ? `<div class="mbar"><i style="width:${Math.min(100, Math.round(pct))}%;${ex ? '' : 'background:var(--pri)'}"></i></div>` : ''}</div><div class="amt">${Math.round(x.v / total * 100)}%</div></div>`;
+      const lim = grpLim[x.id] || 0, sp = mode === 'spent' ? x.v : sumAmt(list.filter(t => groupOf(t) === x.id)), pct = lim ? sp / lim * 100 : 0, ex = lim && sp > lim;
+      return `<div class="row" data-act="goBGrp" data-c="${esc(x.id)}"><span class="dotc" style="background:${PAL2[i % PAL2.length]};margin-right:4px"></span><div class="mid"><b>${esc(gicon(x.id))} ${esc(gname(x.id))}</b><small>${lim ? `${money(sp)} / ${money(lim)}${ex ? ` · <span style="color:var(--exp)">Vượt ${money(sp - lim)}</span>` : ''}` : `${money(sp)} · chưa đặt ngân sách`}</small>${lim ? `<div class="mbar"><i style="width:${Math.min(100, Math.round(pct))}%;${ex ? '' : 'background:var(--pri)'}"></i></div>` : ''}</div><div class="amt">${total ? Math.round(x.v / total * 100) : 0}%</div></div>`;
     }).join('')}</div>`;
   }
-  /* danh sách ngân sách theo thứ tự danh mục */
-  if (!items.length) h += `<div class="empty"><i>🎯</i>Chưa có ngân sách.<br>Đặt hạn mức chi theo danh mục, tự lặp lại mỗi tháng.</div>`;
+  /* danh sách ngân sách theo nhóm cha: mục chi tiết rồi dự phòng */
+  if (!groups.length) h += `<div class="empty"><i>🎯</i>Chưa có ngân sách.<br>Đặt hạn mức chi theo danh mục, tự lặp lại mỗi tháng.</div>`;
   else {
     const [y, mo] = m.split('-').map(Number), dim = new Date(y, mo, 0).getDate(), left = isCur ? dim - new Date().getDate() + 1 : 0;
-    const cnt = {}; items.forEach(it => { const g = grpRoot(it.b.categoryId); cnt[g] = (cnt[g] || 0) + 1; });
     const sm = S.bs || 'struct', ov = it => it.spent - it.lim, pc = it => it.lim ? it.spent / it.lim : 0;
-    let ordered = items.filter(it => it.b.categoryId);
-    if (sm === 'pct') ordered.sort((a, b) => (a.off - b.off) || pc(b) - pc(a)); else if (sm === 'amt') ordered.sort((a, b) => (a.off - b.off) || ov(b) - ov(a));
-    const tt = items.find(it => !it.b.categoryId); if (tt) ordered.unshift(tt);
+    const gOv = g => g.spent - g.lim, gPc = g => g.lim ? g.spent / g.lim : 0;
+    let gs = groups.slice();
+    if (sm === 'pct') gs.sort((a, b) => gPc(b) - gPc(a)); else if (sm === 'amt') gs.sort((a, b) => gOv(b) - gOv(a));
     h += `<div class="seg" style="margin:0 0 8px">${[['struct', 'Theo danh mục'], ['pct', '% vượt'], ['amt', 'Số tiền vượt']].map(([k, l]) => `<button class="${sm === k ? 'on' : ''}" data-act="bSort" data-v="${k}">${l}</button>`).join('')}</div>`;
-    let last = null, body = '';
-    ordered.forEach(it => {
-      const c = C(it.b.categoryId), kid = c && parentOf(c), g = grpRoot(it.b.categoryId);
-      if (sm === 'struct' && it.b.categoryId && g !== last && (kid || cnt[g] > 1)) body += `<div class="bgh">${esc(gicon(g))} ${esc(gname(g))}</div>`;
-      last = g;
-      const tag = it.one ? '<span class="chip">Riêng tháng này</span>' : it.off ? '<span class="chip">Tắt tháng này</span>' : '';
-      const nm = it.b.categoryId ? esc(c ? c.name : 'Chưa phân loại') : 'Tổng chi tiêu', ic = it.b.categoryId ? esc(c ? c.icon : '❓') : '💼', pad = kid && sm === 'struct' ? 'padding-left:30px;' : '';
-      if (it.off) { body += `<div class="bud" data-act="editBudget" data-id="${esc(it.b.id)}" style="${pad}opacity:.55"><div class="top"><div class="ico" style="background:var(--bg)">${ic}</div><div class="mid"><b>${nm} ${tag}</b><small>Đã chi ${money(it.spent)} · không tính ngân sách</small></div></div></div>`; return; }
-      const lim = it.lim, pct = lim ? it.spent / lim * 100 : 0, rest = lim - it.spent, cls = pct >= 100 ? 'o' : pct >= 80 ? 'w' : '';
-      const tip = rest < 0 ? `Vượt ${money(-rest)}` : `Còn ${money(rest)}` + (isCur && left ? ` · nên chi ≤ ${money(rest / left)}/ngày` : '');
-      body += `<div class="bud" data-act="editBudget" data-id="${esc(it.b.id)}" style="${pad}"><div class="top"><div class="ico" style="background:var(--bg)">${ic}</div><div class="mid"><b>${nm} ${tag}</b><small>${money(it.spent)} / ${money(lim)}</small></div><div class="amt">${Math.round(pct)}%</div></div><div class="prog ${cls}"><div style="width:${Math.min(100, pct)}%"></div></div><div class="sub"><span class="${rest < 0 ? 'exp' : ''}">${tip}</span></div>${!it.b.categoryId && detLim ? `<div class="sub"><span>Các mục chi tiết: ${money(detLim)} · ${lim >= detLim ? 'Chưa phân bổ ' + money(lim - detLim) : 'Các mục vượt tổng ' + money(detLim - lim)}</span></div>` : ''}</div>`;
+    let body = '';
+    gs.forEach(g => {
+      const its = g.items.slice();
+      if (sm === 'pct') its.sort((a, b) => (a.off - b.off) || pc(b) - pc(a)); else if (sm === 'amt') its.sort((a, b) => (a.off - b.off) || ov(b) - ov(a));
+      if (g.hdr) body += `<div class="bgh"><span>${esc(gicon(g.id))} ${esc(gname(g.id))}</span><span style="${g.spent > g.lim ? 'color:var(--exp)' : ''}">${money(g.spent)} / ${money(g.lim)}</span></div>`;
+      its.forEach(it => {
+        const c = C(it.b.categoryId), kid = c && parentOf(c), pad = g.hdr ? 'padding-left:30px;' : '';
+        const tag = it.one ? '<span class="chip">Riêng tháng này</span>' : it.off ? '<span class="chip">Tắt tháng này</span>' : '';
+        const nm = esc(c.name), ic = esc(c.icon);
+        if (it.off) { body += `<div class="bud" data-act="editBudget" data-id="${esc(it.b.id)}" style="${pad}opacity:.55"><div class="top"><div class="ico" style="background:var(--bg)">${ic}</div><div class="mid"><b>${nm} ${tag}</b><small>Đã chi ${money(it.spent)} · không tính ngân sách</small></div></div></div>`; return; }
+        const lim = it.lim, pct = lim ? it.spent / lim * 100 : 0, rest = lim - it.spent, cls = pct >= 100 ? 'o' : pct >= 80 ? 'w' : '';
+        const tip = rest < 0 ? `Vượt ${money(-rest)}` : `Còn ${money(rest)}` + (isCur && left ? ` · nên chi ≤ ${money(rest / left)}/ngày` : '');
+        body += `<div class="bud" data-act="editBudget" data-id="${esc(it.b.id)}" style="${pad}"><div class="top"><div class="ico" style="background:var(--bg)">${ic}</div><div class="mid"><b>${nm} ${tag}</b><small>${money(it.spent)} / ${money(lim)}</small></div><div class="amt">${Math.round(pct)}%</div></div><div class="prog ${cls}"><div style="width:${Math.min(100, pct)}%"></div></div><div class="sub"><span class="${rest < 0 ? 'exp' : ''}">${tip}</span></div></div>`;
+      });
+      if (g.kids > 0) {
+        if (g.res && g.res.off) body += `<div class="rsv" data-act="resForm" data-g="${esc(g.id)}" style="opacity:.55"><b>🛟 Dự phòng ${esc(gname(g.id))}</b> <span class="chip">Tắt tháng này</span></div>`;
+        else if (g.res) {
+          const rl = g.res.lim, ex = g.used > rl, pct = rl ? Math.min(100, g.used / rl * 100) : 0;
+          body += `<div class="rsv" data-act="resForm" data-g="${esc(g.id)}"><div class="rr"><b>🛟 Dự phòng ${esc(gname(g.id))} ${g.res.one ? '<span class="chip">Riêng tháng này</span>' : ''}</b><span>${money(rl)}</span></div><div class="s2">${g.used ? `Đã dùng ${money(g.used)} (phần chi vượt các mục trên) · ${ex ? `<span style="color:var(--exp)">Hết, vượt ${money(g.used - rl)}</span>` : 'Còn ' + money(rl - g.used)}` : `Chưa dùng · các mục trên vẫn trong ${money(g.itemsLim)}`}</div><div class="mbar"><i style="width:${pct}%;background:${ex ? 'var(--exp)' : 'var(--warn)'}"></i></div></div>`;
+        } else body += `<div class="rsv add" data-act="resForm" data-g="${esc(g.id)}">＋ Điền dự phòng cho ${esc(gname(g.id))}</div>`;
+      }
     });
     h += `<div class="card">${body}</div>`;
   }
@@ -1042,19 +1092,19 @@ function catForm(id) {
 }
 
 /* ---------- ngân sách ---------- */
-function scopeSheet(title, f, opts, extra, onSave, onDel) {
+function scopeSheet(title, f, opts, extra, onSave) {
   const body = openSheet(title, '');
   const draw = () => {
     body.innerHTML = `${extra(f)}<label>Số tiền mỗi tháng</label><div class="amtbox"><input id="b_a" inputmode="numeric" placeholder="0" value="${fmtNum(f.amount)}"><span>₫</span><button type="button" id="b_000">000</button></div>
-      <label>Áp dụng cho</label>${opts.map(([k, t, d]) => `<button type="button" class="sopt ${f.scope === k ? 'on' : ''}" data-s="${k}"><i></i><span><b>${t}</b><small>${d}</small></span></button>`).join('')}
+      <label>Áp dụng cho</label>${opts.map(([k, t, d]) => `<button type="button" class="sopt ${f.scope === k ? 'on' : ''}" data-s="${k}"><i></i><span><b>${t}</b>${d ? `<small>${d}</small>` : ''}</span></button>`).join('')}
       <div class="btns"><button class="btn pri" id="b_ok">Lưu</button></div>`;
   };
   draw();
   body.oninput = e => { if (e.target.id === 'b_a') { f.amount = parseNum(e.target.value); e.target.value = fmtNum(f.amount); } };
-  body.onchange = e => { if (e.target.id === 'b_c') f.categoryId = e.target.value; };
   body.onclick = e => {
     const el = e.target.closest('button'); if (!el) return;
     if (el.dataset.s) { f.scope = el.dataset.s; draw(); }
+    else if (el.id === 'b_back') { if (f.back) f.back(); }
     else if (el.id === 'b_000') { f.amount = (f.amount || 0) * 1000; $('#b_a').value = fmtNum(f.amount); }
     else if (el.id === 'b_ok') {
       if ((f.scope === 'one' || f.scope === 'from') && !(f.amount > 0)) return toast('Nhập số tiền');
@@ -1062,32 +1112,66 @@ function scopeSheet(title, f, opts, extra, onSave, onDel) {
     }
   };
 }
-function budgetForm(id) {
-  const m = S.month, act = budgetsIn(m);
-  if (!id) {
-    const taken = {}; act.forEach(x => { taken[x.k] = 1; });
-    const opts = [['', 0]].concat(rootsOf('expense').map(r => [[r, 0]].concat(kidsOf(r.id).map(k => [k, 1]))).reduce((a, b) => a.concat(b), []).map(([c, kid]) => [c, kid])).filter(x => !taken[x[0] ? x[0].id : '_all']);
-    const sel = opts.map(([c, kid]) => c ? `<option value="${esc(c.id)}">${kid ? '&nbsp;&nbsp;↳ ' : ''}${esc(c.icon)} ${esc(c.name)}</option>` : '<option value="">💼 Tổng chi tiêu</option>').join('');
-    if (!sel) return toast('Mọi mục đều đã có ngân sách – bấm vào mục để sửa');
-    const f = { categoryId: opts[0][0] ? opts[0][0].id : '', amount: 0, scope: 'from' };
-    return scopeSheet('Thêm ngân sách', f, [['from', `Từ ${mlab(m)}, lặp lại mỗi tháng`, 'Các tháng trước không bị ảnh hưởng']],
-      () => `<label>Danh mục</label><select id="b_c">${sel}</select>`,
+/* bảng chọn danh mục: mỗi dòng hiện ngân sách đang có hoặc nút thêm */
+function budgetPicker(q0) {
+  const m = S.month, bm = {}; budgetsIn(m).forEach(it => { bm[it.b.categoryId] = it; });
+  const rs = resIn(m);
+  const body = openSheet('Chọn danh mục · ' + mlab(m), `<input id="bp_q" placeholder="🔍 Tìm danh mục" value="${esc(q0 || '')}" style="margin-bottom:6px"><div id="bp_list"></div>`);
+  const pill = (c, id) => { const it = bm[id]; return it ? `<span class="pill on">${it.off ? 'Tắt tháng này' : money(it.lim)} · Sửa</span>` : '<span class="pill add">＋ Thêm</span>'; };
+  const render2 = () => {
+    const q = norm($('#bp_q').value.trim()); let out = '';
+    rootsOf('expense').slice().sort(srtSort).forEach(r => {
+      const kids = kidsOf(r.id).slice().sort(srtSort), rm = !q || norm(r.name).includes(q), km = kids.filter(k => rm || norm(k.name).includes(q));
+      if (!kids.length) { if (rm) out += `<div class="pr" data-pk="cat:${esc(r.id)}"><span>${esc(r.icon)}</span><span class="n">${esc(r.name)}</span>${pill(r, r.id)}</div>`; return; }
+      if (!rm && !km.length) return;
+      const rv = rs[r.id];
+      out += `<div class="pr grp" data-pk="res:${esc(r.id)}"><span>${esc(r.icon)}</span><span class="n"><b>${esc(r.name)}</b> <span class="s2">· nhóm</span></span>${rv ? `<span class="pill on">${rv.off ? 'Dự phòng tắt' : 'Dự phòng ' + money(rv.lim)}</span>` : '<span class="pill add">＋ Dự phòng</span>'}</div>`;
+      km.forEach(k => { out += `<div class="pr k" data-pk="cat:${esc(k.id)}"><span>${esc(k.icon)}</span><span class="n">${esc(k.name)}</span>${pill(k, k.id)}</div>`; });
+    });
+    $('#bp_list').innerHTML = out || '<div class="empty" style="padding:12px">Không tìm thấy</div>';
+  };
+  render2();
+  body.oninput = e => { if (e.target.id === 'bp_q') render2(); };
+  body.onclick = e => {
+    const el = e.target.closest('[data-pk]'); if (!el) return;
+    const [kind, id] = el.dataset.pk.split(':'); budSheet(kind, id);
+  };
+}
+/* tạo hoặc sửa: kind 'cat' (một danh mục) hoặc 'res' (dự phòng của nhóm cha) */
+function budSheet(kind, key) {
+  const m = S.month, isCat = kind === 'cat', store = isCat ? 'bud' : 'res', list = txs(m, false).filter(t => t.type === 'expense');
+  const it = isCat ? budgetsIn(m).find(x => x.b.categoryId === key) : (resIn(m)[key] || null);
+  const spent = sumAmt(isCat ? list.filter(t => inCat(t, key)) : list.filter(t => groupOf(t) === key));
+  const c = C(key); if (!c) return;
+  const pc = parentOf(c), label = isCat ? `${pc ? pc.name + ' › ' : ''}${c.name}` : `Dự phòng ${c.name}`;
+  const row0 = isCat ? S.data.budgets.find(b => b.categoryId === key) : null;
+  const getPts = () => (PF()[store] || {})[key] || (isCat && row0 ? [{ m: '0000-00', a: +row0.amount || 0 }] : []);
+  const setPts = np => setPref(store, { ...(PF()[store] || {}), [key]: np });
+  if (!it) {
+    const f = { amount: 0, scope: 'from', back: () => budgetPicker() };
+    return scopeSheet(isCat ? 'Thêm ngân sách' : 'Thêm dự phòng', f, [['from', `Từ ${mlab(m)}, lặp lại mỗi tháng`, 'Các tháng trước không bị ảnh hưởng']],
+      () => `<div class="catchip"><span>${esc(c.icon)}</span><span style="flex:1">${esc(label)}</span><button type="button" id="b_back" class="gl">Đổi</button></div>${isCat ? '' : '<div class="note" style="margin:6px 0 0">Khoản dự trù cho nhóm này, gánh phần chi vượt các mục trong nhóm và chi ở mục chưa đặt ngân sách.</div>'}`,
       f => {
-        const k = f.categoryId || '_all', row = S.data.budgets.find(b => bkey(b) === k) || { id: uid('b'), categoryId: f.categoryId };
-        put('Budgets', { ...row, amount: f.amount }, true);
-        setPref('bud', { ...(PF().bud || {}), [k]: schedSet((PF().bud || {})[k], m, f.amount, 'from') });
+        if (isCat) put('Budgets', { ...(row0 || { id: uid('b'), categoryId: key }), amount: f.amount }, true);
+        setPts(schedSet(getPts(), m, f.amount, 'from'));
       });
   }
-  const it = act.find(x => x.b.id === id); if (!it) return;
-  const row = it.b, c = C(row.categoryId), f = { amount: it.lim || it.base, scope: it.off ? 'on' : 'one' };
+  const f = { amount: it.lim || it.base, scope: it.off ? 'on' : 'one', back: () => budgetPicker() };
   const opts = it.off
-    ? [['on', 'Bật lại tháng này', 'Tính ngân sách trở lại cho ' + mlab(m)], ['from', `Từ ${mlab(m)} trở đi`, 'Đặt mức mới từ tháng này'], ['stop', 'Xóa từ tháng này trở đi', 'Dừng hẳn ngân sách này']]
-    : [['one', `Chỉ tháng ${mlab(m)}`, `Các tháng sau vẫn giữ mức ${money(it.base)}`], ['from', `Từ ${mlab(m)} trở đi`, 'Đổi mức mặc định từ tháng này. Tháng trước không đổi'], ['off', 'Tắt tháng này', 'Không tính ngân sách tháng này, tháng sau vẫn lặp lại'], ['stop', 'Xóa từ tháng này trở đi', 'Dừng hẳn ngân sách này']];
-  scopeSheet(`${row.categoryId ? (c ? c.name : 'Ngân sách') : 'Tổng chi tiêu'} · ${mlab(m)}`, f, opts, () => '', f => {
-    const k = bkey(row), cur = (PF().bud || {})[k] || [{ m: '0000-00', a: +row.amount || 0 }];
-    const np = f.scope === 'one' ? schedSet(cur, m, f.amount, 'one') : f.scope === 'from' ? schedSet(cur, m, f.amount, 'from') : f.scope === 'off' ? schedSet(cur, m, null, 'one') : f.scope === 'stop' ? schedSet(cur, m, null, 'from') : schedSet(cur, m, 0, 'clear');
-    setPref('bud', { ...(PF().bud || {}), [k]: np });
+    ? [['on', 'Bật lại tháng này', 'Tính ngân sách trở lại cho ' + mlab(m)], ['from', `Từ ${mlab(m)} trở đi`, 'Đặt mức mới từ tháng này'], ['stop', 'Đặt về 0 từ tháng này trở đi', 'Bỏ ngân sách này, tháng trước vẫn giữ']]
+    : [['one', `Chỉ tháng ${mlab(m)}`, `Các tháng sau vẫn giữ mức ${money(it.base)}`], ['from', `Từ ${mlab(m)} trở đi`, 'Đổi mức mặc định từ tháng này. Tháng trước không đổi'], ['off', 'Tắt tháng này', 'Không tính tháng này, tháng sau vẫn lặp lại'], ['stop', 'Đặt về 0 từ tháng này trở đi', 'Bỏ ngân sách này, tháng trước vẫn giữ']];
+  scopeSheet(`${label} · ${mlab(m)}`, f, opts, () => `<div class="note" style="margin:0 0 6px">Đang đặt: <b>${money(it.base || it.lim)}</b> mỗi tháng · chi tháng này ${money(spent)}</div>`, f => {
+    const cur = getPts();
+    setPts(f.scope === 'one' ? schedSet(cur, m, f.amount, 'one') : f.scope === 'from' ? schedSet(cur, m, f.amount, 'from') : f.scope === 'off' ? schedSet(cur, m, null, 'one') : f.scope === 'stop' ? schedSet(cur, m, null, 'from') : schedSet(cur, m, 0, 'clear'));
   });
+}
+/* chi nằm ngoài các nhóm có ngân sách */
+function outsideSheet() {
+  const m = S.month, list = txs(m, false).filter(t => t.type === 'expense'), have = {};
+  budGroups(m, list).forEach(g => { have[g.id] = 1; });
+  const rows = catGroups(list.filter(t => !have[groupOf(t)])).filter(x => x.v > 0);
+  const body = openSheet('Chi ngoài ngân sách · ' + mlab(m), rows.length ? `<div class="note" style="margin:0 0 6px">Bấm vào nhóm để đặt ngân sách.</div>` + rows.map(x => `<div class="pr" data-pk="${esc(x.id)}"><span>${esc(gicon(x.id))}</span><span class="n">${esc(gname(x.id))}</span><span class="s2">${money(x.v)}</span><span class="pill add">＋ Đặt</span></div>`).join('') : '<div class="empty" style="padding:12px">Không có</div>');
+  body.onclick = e => { const el = e.target.closest('[data-pk]'); if (!el) return; const g = el.dataset.pk; budgetPicker(g ? gname(g) : ''); };
 }
 function salForm() {
   const m = S.month, cur = PF().sal || [], v = cur.length ? pv(cur, m) : { a: 0 }, real = salaryFor(m), f = { amount: (v.a > 0 ? v.a : real ? real.a : 0), scope: 'from' };
@@ -1194,7 +1278,7 @@ const ACT = {
   fmt: () => { FMT = FMT === 'en' ? 'vi' : 'en'; save('sc_fmt', FMT); render(); },
   addWallet: () => walletForm(), editWallet: el => walletForm(el.dataset.id),
   cats: catList, addCat: () => catForm(), editCat: el => catForm(el.dataset.id),
-  addBudget: () => budgetForm(), editBudget: el => budgetForm(el.dataset.id),
+  addBudget: () => budgetPicker(), editBudget: el => { const r = S.data.budgets.find(b => b.id === el.dataset.id); if (r) budSheet('cat', r.categoryId); }, resForm: el => budSheet('res', el.dataset.g), outBud: () => outsideSheet(),
   salForm: () => salForm(), bSort: el => { S.bs = el.dataset.v; render(); }, bTog: el => { S.bm = el.dataset.v; render(); },
   salSave: () => { const v = parseNum($('#sal_in').value); if (!(v > 0)) return toast('Nhập số tiền lương'); setPref('sal', [{ m: S.month, a: v }]); toast('Đã lưu ✓'); },
   salSkip: () => setPref('salAsked', true),
