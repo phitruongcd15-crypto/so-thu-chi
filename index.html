@@ -195,6 +195,7 @@ input[type=checkbox]{width:auto}
 .tgl{width:46px;height:28px;border-radius:14px;background:var(--line);position:relative;flex:none;transition:background .15s}
 .tgl:after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:left .15s}
 .tgl.on{background:var(--pri)}.tgl.on:after{left:21px}
+.tr3{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:baseline;padding:4px 0;font-size:14px}.tr3 span{color:var(--muted)}.tr3 b{text-align:right;min-width:92px;font-weight:600}.tr3.bd{border-top:1px solid var(--line);margin-top:2px;padding-top:6px}.tr3.bd span{color:var(--text);font-weight:600}.tr3.hd b{font-size:12px;font-weight:500;color:var(--muted)}
 .bgh{padding:10px 14px 2px;font-size:12px;font-weight:600;color:var(--muted);display:flex;justify-content:space-between}
 .rsv{margin:6px 14px 10px 30px;padding:8px 10px;border:1px dashed var(--line);border-radius:8px;cursor:pointer;font-size:13px}
 .rsv.add{text-align:center;color:var(--muted)}.rsv .rr{display:flex;justify-content:space-between;font-size:14px}.rsv .s2{font-size:12px;color:var(--muted);margin-top:2px}
@@ -373,22 +374,23 @@ const CAT_V2 = [
   ['Capex', '🛠️', ['Sửa chữa lớn']],
   ['Mua sắm mới', '🛍️', []],
   ['Finance', '💰', ['Trả lãi ngân hàng', 'Phí thẻ tín dụng']],
-  ['Rủi ro', '🚑', ['Chi phí y tế', 'Chi phí rủi ro ( nếu có)']],
+  ['Risk', '🚑', ['Chi phí y tế', 'Chi phí rủi ro ( nếu có)']],
   ['Other', '🎲', ['Chi tiêu cá nhân khác', 'CP khác : Hiếu, hỷ, tiếp khách']],
-  ['Kinh tế gia đình', '🪴', ['Vật nuôi', 'Cây trồng']],
-  ['Đam mê', '🎯', ['Đam mê, sở thích cá nhân']]
+  ['Farm', '🪴', ['Vật nuôi', 'Cây trồng']],
+  ['Hobby', '🎯', ['Đam mê, sở thích cá nhân']],
+  ['Giải ngân', '📊', ['Đầu tư mới', 'Tiết kiệm ( FWD)', 'Tiết kiệm ( tiền mặt)', 'Trả nợ ngân hàng', 'Quỹ']]
 ];
 /* tên cũ -> tên mới; chỗ tách làm 2 thì ghi vào khoản đầu */
 const CAT_V2_ALIAS = [
   ['Chi phí đi làm khác', 'Chi phí đi làm khác A1'], ['Chi phí đi làm khác A', 'Chi phí đi làm khác A2'],
   ['Gia đình : Tiền thực phẩm mua thêm', 'Gia đình : Tiền thực phẩm'], ['Vật nuôi, cây trồng', 'Vật nuôi'],
   ['Mua sắm, sửa chữa lớn', 'Sửa chữa lớn'], ['Chi phí y tế + rủi ro ( nếu có)', 'Chi phí y tế'], ['Chi phí rủi ro', 'Chi phí rủi ro ( nếu có)'],
-  ['Dự phòng rủi ro', 'Rủi ro'], ['Đam mê, sở thích', 'Đam mê, sở thích cá nhân']
+  ['Dự phòng rủi ro', 'Risk'], ['Rủi ro', 'Risk'], ['Kinh tế gia đình', 'Farm'], ['Đam mê', 'Hobby'], ['Đam mê, sở thích', 'Đam mê, sở thích cá nhân'], ['Tiết kiệm FWD', 'Tiết kiệm ( FWD)']
 ];
 const ckey = n => norm(n).replace(/[^a-z0-9]/g, '');
 function migrateCats() {
   const pf = S.data.prefs || (S.data.prefs = {});
-  if (pf.catV2 || !S.data.categories.length) return;
+  if (pf.catV3 || !S.data.categories.length) return;
   const cats = S.data.categories.filter(c => c.type === 'expense'), used = new Set();
   [...S.data.transactions, ...S.data.planned, ...S.data.budgets].forEach(x => { if (x.categoryId) used.add(x.categoryId); });
   const taken = {}, alias = {}; CAT_V2_ALIAS.forEach(([o, nw]) => { alias[ckey(o)] = ckey(nw); });
@@ -404,7 +406,7 @@ function migrateCats() {
     kids.forEach(kn => {
       const k = find(kn, false); if (k) taken[k.id] = 1;
       const kid = k ? k.id : uid('c');
-      put('Categories', { ...(k || { type: 'expense', icon: kn === 'Cây trồng' ? '🌱' : kn === 'Sửa chữa lớn' ? '🔨' : '🏷️' }), id: kid, name: kn, type: 'expense', parentId: rid, sort: ++n }, true); keep[kid] = 1;
+      put('Categories', { ...(k || { type: 'expense', icon: kn === 'Cây trồng' ? '🌱' : kn === 'Sửa chữa lớn' ? '🔨' : kn === 'Quỹ' ? '🪙' : '🏷️' }), id: kid, name: kn, type: 'expense', parentId: rid, sort: ++n }, true); keep[kid] = 1;
     });
   });
   /* danh mục cũ không có trong cấu trúc mới: còn giao dịch thì giữ lại ở cuối, trống thì xóa */
@@ -415,7 +417,8 @@ function migrateCats() {
     else del('Categories', c.id, true);
   });
   S.data.categories.sort((x, y) => (x.sort || 0) - (y.sort || 0));
-  pf.catV2 = true; pf.ordV1 = true; save('sc_data', S.data); save('sc_queue', S.queue); flush();
+  const ga = S.data.categories.find(c => c.type === 'expense' && !c.parentId && ckey(c.name) === 'giaingan'); if (ga) pf.allocId = ga.id;
+  pf.catV2 = true; pf.catV3 = true; pf.ordV1 = true; save('sc_data', S.data); save('sc_queue', S.queue); flush();
   api('setPrefs', { prefs: pf }).catch(() => {});
 }
 /* một lần: xếp các nhóm chi theo thứ tự chuẩn của chủ app */
@@ -530,7 +533,10 @@ function pshift(p, k) {
   else if (p.type === 'custom') { const r = prange(p), len = daysBetween(r.from, r.to); n.from = addDays(r.from, len * k); n.to = addDays(r.to, len * k); }
   return n;
 }
-const rangeTx = (f, t) => S.data.transactions.filter(x => x.date >= f && x.date <= t && inScope(x));
+/* nhóm Giải ngân: tiền chuyển thành tài sản, tích lũy, nghĩa vụ, không tính vào chi phí */
+const allocId = () => { const id = (S.data.prefs || {}).allocId; if (id && C(id)) return id; const c = S.data.categories.find(c => c.type === 'expense' && !c.parentId && ckey(c.name) === 'giaingan'); return c ? c.id : ''; };
+const isAllocTx = t => t.type === 'expense' && !!t.categoryId && !!allocId() && groupOf(t) === allocId();
+const rangeTx = (f, t, all) => S.data.transactions.filter(x => x.date >= f && x.date <= t && inScope(x) && (all || !isAllocTx(x)));
 function sumTx(l) { let inc = 0, exp = 0; l.forEach(t => { if (t.type === 'income') inc += +t.amount; else if (t.type === 'expense') exp += +t.amount; }); return { inc, exp }; }
 const sumType = (l, type) => l.filter(t => t.type === type).reduce((s, t) => s + +t.amount, 0);
 function delta(t) {
@@ -727,6 +733,8 @@ const PAGES = {
     const rows = type => { const gs = catGroups(list.filter(t => t.type === type)); return [gs, gs.reduce((s, x) => s + x.v, 0)]; };
     const [gi, ti] = rows('income'), [ge, te] = rows('expense');
     h += `<div class="card pad"><b>Báo cáo theo nhóm</b><div class="dgrid"><button class="gbtn" data-act="goCd" data-v="income"><span>Khoản thu<b class="blue">${money(ti)}</b></span>${chev}</button><button class="gbtn" data-act="goCd" data-v="expense"><span>Khoản chi<b class="exp">${money(te)}</b></span>${chev}</button></div><div class="dgrid">${pie(gi, ti, true)}${pie(ge, te, true)}</div><button class="glink2" data-act="goGrp">📦 Xem báo cáo theo nhóm ${chev}</button></div>`;
+    const aid = allocId(), allocT = aid ? rangeTx(r.from, r.to, true).filter(isAllocTx) : [];
+    if (allocT.length) h += `<div class="card pad"><div class="ch"><b>Giải ngân</b><button class="gl" data-act="goTxl" data-type="expense" data-gid="${esc(aid)}">Xem chi tiết</button></div><div class="kv"><span>Chuyển thành tài sản, tích lũy, nghĩa vụ (không tính vào chi phí)</span><b>${money(sumAmt(allocT))}</b></div></div>`;
     const nd = elapsed(r), byDay = {}; list.forEach(t => { if (t.type === 'expense') byDay[t.date] = (byDay[t.date] || 0) + +t.amount; });
     const top = Object.entries(byDay).sort((a, b) => b[1] - a[1])[0];
     h += `<div class="card pad"><b>Thống kê</b><div class="kv"><span>Chi trung bình / ngày</span><b>${money(exp / nd)}</b></div><div class="kv"><span>Thu trung bình / ngày</span><b>${money(inc / nd)}</b></div><div class="kv"><span>Ngày chi nhiều nhất</span><b>${top ? dm(top[0]) + ' · ' + money(top[1]) : '—'}</b></div><div class="kv"><span>Tỷ lệ tiết kiệm</span><b>${inc > 0 ? Math.round(net / inc * 100) + '%' : '—'}</b></div><div class="kv"><span>Số giao dịch</span><b>${list.length}</b></div></div>`;
@@ -780,7 +788,7 @@ const PAGES = {
   },
   txl(p) {
     const f = p.f, r = prange(S.rp), from = f.from || r.from, to = f.to || r.to;
-    const list = rangeTx(from, to).filter(t => (f.type ? t.type === f.type : t.type !== 'transfer') && (f.gid === undefined || groupOf(t) === f.gid) && (f.cid === undefined || (t.categoryId || '') === f.cid)).sort(sortTx);
+    const list = rangeTx(from, to, f.gid !== undefined && f.gid === allocId()).filter(t => (f.type ? t.type === f.type : t.type !== 'transfer') && (f.gid === undefined || groupOf(t) === f.gid) && (f.cid === undefined || (t.categoryId || '') === f.cid)).sort(sortTx);
     const s = sumTx(list), line = (l, v, cls) => `<div class="kv"><span>${l}</span><b class="${cls}">${money(v)}</b></div>`;
     let h = `<div class="phd"><div class="prow">${backBtn('Quay lại')}<b class="pt">${esc(p.title)}</b><span class="pb"></span></div></div><div class="pbody"><div class="card pad"><b>${list.length} kết quả</b>`;
     h += f.type === 'income' ? line('Khoản thu', s.inc, 'blue') : f.type === 'expense' ? line('Khoản chi', s.exp, 'exp') : line('Khoản thu', s.inc, 'blue') + line('Khoản chi', s.exp, 'exp');
@@ -884,22 +892,31 @@ function budGroups(m, list) {
 
 function viewBudget() {
   dedupeBudgets();
-  const m = S.month, isCur = m === todayStr().slice(0, 7), list = txs(m, false).filter(t => t.type === 'expense');
-  const groups = budGroups(m, list), spentAll = sumAmt(list);
+  const m = S.month, isCur = m === todayStr().slice(0, 7), listAll = txs(m, false).filter(t => t.type === 'expense'), list = listAll.filter(t => !isAllocTx(t)), alist = listAll.filter(isAllocTx), aid = allocId();
+  const groups = budGroups(m, list).filter(g => g.id !== aid), spentAll = sumAmt(list);
   const sal = salaryFor(m), pl = plannedIn(m, sal), thu = (sal ? sal.a : 0) + sumAmt(pl);
   const totLim = groups.reduce((s, g) => s + g.lim, 0), itemsSum = groups.reduce((s, g) => s + g.itemsLim, 0), resSum = groups.reduce((s, g) => s + g.resLim, 0);
-  const inSpent = groups.reduce((s, g) => s + g.spent, 0), outSpent = spentAll - inSpent, over = groups.reduce((s, g) => s + Math.max(0, g.spent - g.lim), 0), sav = thu - spentAll;
+  const inSpent = groups.reduce((s, g) => s + g.spent, 0), outSpent = spentAll - inSpent, over = groups.reduce((s, g) => s + Math.max(0, g.spent - g.lim), 0);
   let h = monthNav();
   if (!PF().sal && !PF().salAsked) h += `<div class="card pad"><b>Lương hàng tháng của bạn?</b><div class="note" style="margin:4px 0 8px">Dùng làm thu nhập mặc định mỗi tháng để tính tiết kiệm. Sửa lại được bất cứ lúc nào.</div><div class="amtbox"><input id="sal_in" inputmode="numeric" placeholder="0" oninput="this.value=fmtNum(parseNum(this.value))"><span>₫</span></div><div style="display:flex;gap:8px;margin-top:8px"><button class="btn pri" data-act="salSave" style="flex:1;margin:0">Lưu</button><button class="btn" data-act="salSkip" style="margin:0">Để sau</button></div></div>`;
-  /* thu nhập + tiết kiệm */
+  /* giải ngân (tiền chuyển thành tài sản, tích lũy, nghĩa vụ) */
+  const aitems = budgetsIn(m).filter(it => grpRoot(it.b.categoryId) === aid && aid);
+  aitems.forEach(it => { it.spent = sumAmt(alist.filter(t => inCat(t, it.b.categoryId))); });
+  const allocLim = aitems.reduce((s, it) => s + it.lim, 0), allocAct = sumAmt(alist);
+  /* thu nhập + Ebitda / Ebit */
   const kv = (l, v, cls, extra) => `<div class="kv"><span>${l}</span><span><b class="${cls || ''}">${v}</b>${extra || ''}</span></div>`;
+  const ebitda = thu - spentAll, ebit = ebitda - allocAct, hasPlan = totLim || allocLim, ebitdaP = thu - totLim, ebitP = ebitdaP - allocLim;
+  const sg = v => (v < 0 ? '-' : '') + money(Math.abs(v)), tc = v => v < 0 ? 'exp' : '';
+  const tr = (l, a, b, cls, bold) => `<div class="tr3${bold ? ' bd' : ''}"><span>${l}</span><b class="${cls || ''}">${a}</b>${hasPlan ? `<b class="${cls || ''}">${b}</b>` : ''}</div>`;
   h += `<div class="card pad"><div class="note" style="margin:0 0 4px">Thu nhập tháng này</div>`
     + (sal ? kv(`Lương <span class="chip">${esc(sal.tag)}</span>`, money(sal.a), '', ` <button class="gl" data-act="salForm">Sửa</button>`) : kv('Lương <span class="chip">Chưa đặt</span>', '0 ₫', '', ` <button class="gl" data-act="salForm">Thêm</button>`))
     + pl.map(p => kv(`${esc(p.note || gname(p.categoryId))} <span class="chip">Dự kiến ${dm(p.due)}</span>`, money(p.amount))).join('')
-    + kv('Tổng thu', money(thu), 'blue') + kv('Tổng chi thực tế', money(spentAll), 'exp')
-    + `<div style="border-top:1px solid var(--line);margin:8px 0 2px"></div><div class="note" style="margin:0">Tiết kiệm tháng này</div><div style="font-size:24px;font-weight:700;color:var(${sav < 0 ? '--exp' : '--pri'})">${sav < 0 ? '-' : ''}${money(Math.abs(sav))}</div>`
-    + (totLim && thu ? kv('Nếu đúng ngân sách', money(thu - totLim)) : '')
-    + (over > 0 ? kv('Vượt ngân sách, mất đi', '-' + money(over), 'exp') : '') + `</div>`;
+    + `<div style="border-top:1px solid var(--line);margin:8px 0 4px"></div>`
+    + `<div class="tr3 hd"><span></span><b>Thực tế</b>${hasPlan ? '<b>Ngân sách</b>' : ''}</div>`
+    + tr('Tổng thu', money(thu), money(thu), 'blue') + tr('Tổng chi phí', money(spentAll), money(totLim), 'exp')
+    + tr('Ebitda <span class="chip">thu − chi phí</span>', sg(ebitda), sg(ebitdaP), tc(ebitda), true)
+    + tr('Giải ngân', money(allocAct), money(allocLim)) + tr('Ebit <span class="chip">sau giải ngân</span>', sg(ebit), sg(ebitP), tc(ebit), true)
+    + (over > 0 ? kv('Chi phí vượt ngân sách', '-' + money(over), 'exp') : '') + `</div>`;
   /* hộp tổng ngân sách (tự cộng từ các nhóm) */
   if (totLim) {
     const left = totLim - inSpent;
@@ -955,6 +972,14 @@ function viewBudget() {
       }
     });
     h += `<div class="card">${body}</div>`;
+  }
+  if (aid && (alist.length || aitems.length)) {
+    const kidsA = kidsOf(aid).slice().sort(srtSort), rowsA = kidsA.map(c => {
+      const it = aitems.find(x => x.b.categoryId === c.id), sp = sumAmt(alist.filter(t => t.categoryId === c.id)); if (!it && !sp) return '';
+      const lim = it ? it.lim : 0, pct = lim ? sp / lim * 100 : 0;
+      return `<div class="bud" data-act="${it ? 'editBudget' : 'addAlloc'}" data-id="${it ? esc(it.b.id) : ''}" data-c="${esc(c.id)}" style="padding-left:30px"><div class="top"><div class="ico" style="background:var(--bg)">${esc(c.icon)}</div><div class="mid"><b>${esc(c.name)}</b><small>${money(sp)}${lim ? ' / ' + money(lim) : ' · chưa đặt ngân sách'}</small></div>${lim ? `<div class="amt">${Math.round(pct)}%</div>` : '<span class="pill add">＋ Đặt</span>'}</div>${lim ? `<div class="prog ${pct >= 100 ? '' : 'w'}"><div style="width:${Math.min(100, pct)}%;${pct >= 100 ? '' : 'background:var(--pri)'}"></div></div>` : ''}</div>`;
+    }).join('');
+    h += `<div class="note" style="margin:12px 4px 6px">Giải ngân · không tính vào chi phí</div><div class="card"><div class="bgh"><span>${esc(gicon(aid))} ${esc(gname(aid))}</span><span>${money(allocAct)}${allocLim ? ' / ' + money(allocLim) : ''}</span></div>${rowsA}</div>`;
   }
   return h + `<button class="btn pri block" data-act="addBudget">＋ Thêm ngân sách</button>`;
 }
@@ -1191,8 +1216,8 @@ function budgetPicker(q0) {
       const kids = kidsOf(r.id).slice().sort(srtSort), rm = !q || norm(r.name).includes(q), km = kids.filter(k => rm || norm(k.name).includes(q));
       if (!kids.length) { if (rm) out += `<div class="pr" data-pk="cat:${esc(r.id)}"><span>${esc(r.icon)}</span><span class="n">${esc(r.name)}</span>${pill(r, r.id)}</div>`; return; }
       if (!rm && !km.length) return;
-      const rv = rs[r.id];
-      out += `<div class="pr grp" data-pk="res:${esc(r.id)}"><span>${esc(r.icon)}</span><span class="n"><b>${esc(r.name)}</b> <span class="s2">· nhóm</span></span>${rv ? `<span class="pill on">${rv.off ? 'Dự phòng tắt' : 'Dự phòng ' + money(rv.lim)}</span>` : '<span class="pill add">＋ Dự phòng</span>'}</div>`;
+      const rv = rs[r.id], isA = r.id === allocId();
+      out += `<div class="pr grp" ${isA ? '' : `data-pk="res:${esc(r.id)}"`}><span>${esc(r.icon)}</span><span class="n"><b>${esc(r.name)}</b> <span class="s2">· nhóm</span></span>${isA ? '<span class="s2">giải ngân</span>' : rv ? `<span class="pill on">${rv.off ? 'Dự phòng tắt' : 'Dự phòng ' + money(rv.lim)}</span>` : '<span class="pill add">＋ Dự phòng</span>'}</div>`;
       km.forEach(k => { out += `<div class="pr k" data-pk="cat:${esc(k.id)}"><span>${esc(k.icon)}</span><span class="n">${esc(k.name)}</span>${pill(k, k.id)}</div>`; });
     });
     $('#bp_list').innerHTML = out || '<div class="empty" style="padding:12px">Không tìm thấy</div>';
@@ -1206,7 +1231,7 @@ function budgetPicker(q0) {
 }
 /* tạo hoặc sửa: kind 'cat' (một danh mục) hoặc 'res' (dự phòng của nhóm cha) */
 function budSheet(kind, key) {
-  const m = S.month, isCat = kind === 'cat', store = isCat ? 'bud' : 'res', list = txs(m, false).filter(t => t.type === 'expense');
+  const m = S.month, isCat = kind === 'cat', store = isCat ? 'bud' : 'res', list = txs(m, false).filter(t => t.type === 'expense');  /* gồm cả giải ngân để hiện đúng số đã chi */
   const it = isCat ? budgetsIn(m).find(x => x.b.categoryId === key) : (resIn(m)[key] || null);
   const spent = sumAmt(isCat ? list.filter(t => inCat(t, key)) : list.filter(t => groupOf(t) === key));
   const c = C(key); if (!c) return;
@@ -1234,7 +1259,7 @@ function budSheet(kind, key) {
 }
 /* chi nằm ngoài các nhóm có ngân sách */
 function outsideSheet() {
-  const m = S.month, list = txs(m, false).filter(t => t.type === 'expense'), have = {};
+  const m = S.month, list = txs(m, false).filter(t => t.type === 'expense' && !isAllocTx(t)), have = {};
   budGroups(m, list).forEach(g => { have[g.id] = 1; });
   const rows = catGroups(list.filter(t => !have[groupOf(t)])).filter(x => x.v > 0);
   const body = openSheet('Chi ngoài ngân sách · ' + mlab(m), rows.length ? `<div class="note" style="margin:0 0 6px">Bấm vào nhóm để đặt ngân sách.</div>` + rows.map(x => `<div class="pr" data-pk="${esc(x.id)}"><span>${esc(gicon(x.id))}</span><span class="n">${esc(gname(x.id))}</span><span class="s2">${money(x.v)}</span><span class="pill add">＋ Đặt</span></div>`).join('') : '<div class="empty" style="padding:12px">Không có</div>');
@@ -1345,7 +1370,7 @@ const ACT = {
   fmt: () => { FMT = FMT === 'en' ? 'vi' : 'en'; save('sc_fmt', FMT); render(); },
   addWallet: () => walletForm(), editWallet: el => walletForm(el.dataset.id),
   cats: catList, addCat: () => catForm(), editCat: el => catForm(el.dataset.id),
-  addBudget: () => budgetPicker(), editBudget: el => { const r = S.data.budgets.find(b => b.id === el.dataset.id); if (r) budSheet('cat', r.categoryId); }, resForm: el => budSheet('res', el.dataset.g), outBud: () => outsideSheet(),
+  addBudget: () => budgetPicker(), editBudget: el => { const r = S.data.budgets.find(b => b.id === el.dataset.id); if (r) budSheet('cat', r.categoryId); }, resForm: el => budSheet('res', el.dataset.g), addAlloc: el => budSheet('cat', el.dataset.c), outBud: () => outsideSheet(),
   salForm: () => salForm(), bSort: el => { S.bs = el.dataset.v; render(); }, bTog: el => { S.bm = el.dataset.v; render(); },
   salSave: () => { const v = parseNum($('#sal_in').value); if (!(v > 0)) return toast('Nhập số tiền lương'); setPref('sal', [{ m: S.month, a: v }]); toast('Đã lưu ✓'); },
   salSkip: () => setPref('salAsked', true),
