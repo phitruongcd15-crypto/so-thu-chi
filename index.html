@@ -371,8 +371,7 @@ const TITLES = { budget: 'Ngân sách', acct: 'Tài khoản' };
 const CAT_V2 = [
   ['Works', '💼', ['Xăng oto', 'Xăng xe máy', 'Bảo trì, sửa chữa, chi phí xe khác', 'Đăng kiểm, bảo hiểm, đường bộ', 'Điện thoại, internet', 'Nhà ở', 'Chi phí công tác', 'Đầu tư ngắn hạn SLL', 'Chi phí đi làm khác A1', 'Chi phí đi làm khác A2', 'CP đi làm: tiếp khách, ủng hộ', 'Chi phí OFF team']],
   ['Home', '🏠', ['Phụ huynh', 'Mầm non', 'Gia đình', 'Gia đình : Tiền thực phẩm', 'Điện sinh hoạt', 'Bảo hiểm sức khoẻ', 'Picnic, nghỉ dưỡng']],
-  ['Capex', '🛠️', ['Sửa chữa lớn']],
-  ['Mua sắm mới', '🛍️', []],
+  ['Capex', '🛠️', ['Sửa chữa lớn', 'Mua sắm mới']],
   ['Finance', '💰', ['Trả lãi ngân hàng', 'Phí thẻ tín dụng']],
   ['Risk', '🚑', ['Chi phí y tế', 'Chi phí rủi ro ( nếu có)']],
   ['Other', '🎲', ['Chi tiêu cá nhân khác', 'CP khác : Hiếu, hỷ, tiếp khách']],
@@ -390,7 +389,7 @@ const CAT_V2_ALIAS = [
 const ckey = n => norm(n).replace(/[^a-z0-9]/g, '');
 function migrateCats() {
   const pf = S.data.prefs || (S.data.prefs = {});
-  if (pf.catV3 || !S.data.categories.length) return;
+  if (pf.catV4 || !S.data.categories.length) return;
   const cats = S.data.categories.filter(c => c.type === 'expense'), used = new Set();
   [...S.data.transactions, ...S.data.planned, ...S.data.budgets].forEach(x => { if (x.categoryId) used.add(x.categoryId); });
   const taken = {}, alias = {}; CAT_V2_ALIAS.forEach(([o, nw]) => { alias[ckey(o)] = ckey(nw); });
@@ -406,7 +405,7 @@ function migrateCats() {
     kids.forEach(kn => {
       const k = find(kn, false); if (k) taken[k.id] = 1;
       const kid = k ? k.id : uid('c');
-      put('Categories', { ...(k || { type: 'expense', icon: kn === 'Cây trồng' ? '🌱' : kn === 'Sửa chữa lớn' ? '🔨' : kn === 'Quỹ' ? '🪙' : '🏷️' }), id: kid, name: kn, type: 'expense', parentId: rid, sort: ++n }, true); keep[kid] = 1;
+      put('Categories', { ...(k || { type: 'expense', icon: kn === 'Cây trồng' ? '🌱' : kn === 'Sửa chữa lớn' ? '🔨' : kn === 'Quỹ' ? '🪙' : '🏷️' }), id: kid, name: kn, type: 'expense', parentId: rid, sort: ++n, ...(kn === 'Sửa chữa lớn' ? { icon: '🔨' } : kn === 'Mua sắm mới' ? { icon: '🛍️' } : {}) }, true); keep[kid] = 1;
     });
   });
   /* danh mục cũ không có trong cấu trúc mới: còn giao dịch thì giữ lại ở cuối, trống thì xóa */
@@ -418,7 +417,7 @@ function migrateCats() {
   });
   S.data.categories.sort((x, y) => (x.sort || 0) - (y.sort || 0));
   const ga = S.data.categories.find(c => c.type === 'expense' && !c.parentId && ckey(c.name) === 'giaingan'); if (ga) pf.allocId = ga.id;
-  pf.catV2 = true; pf.catV3 = true; pf.ordV1 = true; save('sc_data', S.data); save('sc_queue', S.queue); flush();
+  pf.catV2 = true; pf.catV3 = true; pf.catV4 = true; pf.ordV1 = true; save('sc_data', S.data); save('sc_queue', S.queue); flush();
   api('setPrefs', { prefs: pf }).catch(() => {});
 }
 /* một lần: xếp các nhóm chi theo thứ tự chuẩn của chủ app */
