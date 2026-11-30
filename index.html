@@ -366,6 +366,58 @@ function syncHTML() {
 
 /* ---------- giao diện: khung ---------- */
 const TITLES = { budget: 'Ngân sách', acct: 'Tài khoản' };
+/* một lần: đổi danh mục chi sang cấu trúc mới (giữ nguyên mã danh mục cũ nên giao dịch không đổi) */
+const CAT_V2 = [
+  ['Works', '💼', ['Xăng oto', 'Xăng xe máy', 'Bảo trì, sửa chữa, chi phí xe khác', 'Đăng kiểm, bảo hiểm, đường bộ', 'Điện thoại, internet', 'Nhà ở', 'Chi phí công tác', 'Đầu tư ngắn hạn SLL', 'Chi phí đi làm khác A1', 'Chi phí đi làm khác A2', 'CP đi làm: tiếp khách, ủng hộ', 'Chi phí OFF team']],
+  ['Home', '🏠', ['Phụ huynh', 'Mầm non', 'Gia đình', 'Gia đình : Tiền thực phẩm', 'Điện sinh hoạt', 'Bảo hiểm sức khoẻ', 'Picnic, nghỉ dưỡng']],
+  ['Capex', '🛠️', ['Sửa chữa lớn']],
+  ['Mua sắm mới', '🛍️', []],
+  ['Finance', '💰', ['Trả lãi ngân hàng', 'Phí thẻ tín dụng']],
+  ['Rủi ro', '🚑', ['Chi phí y tế', 'Chi phí rủi ro ( nếu có)']],
+  ['Other', '🎲', ['Chi tiêu cá nhân khác', 'CP khác : Hiếu, hỷ, tiếp khách']],
+  ['Kinh tế gia đình', '🪴', ['Vật nuôi', 'Cây trồng']],
+  ['Đam mê', '🎯', ['Đam mê, sở thích cá nhân']]
+];
+/* tên cũ -> tên mới; chỗ tách làm 2 thì ghi vào khoản đầu */
+const CAT_V2_ALIAS = [
+  ['Chi phí đi làm khác', 'Chi phí đi làm khác A1'], ['Chi phí đi làm khác A', 'Chi phí đi làm khác A2'],
+  ['Gia đình : Tiền thực phẩm mua thêm', 'Gia đình : Tiền thực phẩm'], ['Vật nuôi, cây trồng', 'Vật nuôi'],
+  ['Mua sắm, sửa chữa lớn', 'Sửa chữa lớn'], ['Chi phí y tế + rủi ro ( nếu có)', 'Chi phí y tế'], ['Chi phí rủi ro', 'Chi phí rủi ro ( nếu có)'],
+  ['Dự phòng rủi ro', 'Rủi ro'], ['Đam mê, sở thích', 'Đam mê, sở thích cá nhân']
+];
+const ckey = n => norm(n).replace(/[^a-z0-9]/g, '');
+function migrateCats() {
+  const pf = S.data.prefs || (S.data.prefs = {});
+  if (pf.catV2 || !S.data.categories.length) return;
+  const cats = S.data.categories.filter(c => c.type === 'expense'), used = new Set();
+  [...S.data.transactions, ...S.data.planned, ...S.data.budgets].forEach(x => { if (x.categoryId) used.add(x.categoryId); });
+  const taken = {}, alias = {}; CAT_V2_ALIAS.forEach(([o, nw]) => { alias[ckey(o)] = ckey(nw); });
+  const find = (want, root) => {
+    const pool = cats.filter(c => !taken[c.id] && (!root || !c.parentId));
+    return pool.find(c => ckey(c.name) === ckey(want)) || pool.find(c => alias[ckey(c.name)] === ckey(want));
+  };
+  let n = 0; const keep = {};
+  CAT_V2.forEach(([rn, ric, kids]) => {
+    const r = find(rn, true); if (r) taken[r.id] = 1;
+    const rid = r ? r.id : uid('c');
+    put('Categories', { ...(r || { type: 'expense', icon: ric }), id: rid, name: rn, type: 'expense', parentId: '', sort: ++n }, true); keep[rid] = 1;
+    kids.forEach(kn => {
+      const k = find(kn, false); if (k) taken[k.id] = 1;
+      const kid = k ? k.id : uid('c');
+      put('Categories', { ...(k || { type: 'expense', icon: kn === 'Cây trồng' ? '🌱' : kn === 'Sửa chữa lớn' ? '🔨' : '🏷️' }), id: kid, name: kn, type: 'expense', parentId: rid, sort: ++n }, true); keep[kid] = 1;
+    });
+  });
+  /* danh mục cũ không có trong cấu trúc mới: còn giao dịch thì giữ lại ở cuối, trống thì xóa */
+  const leftovers = cats.filter(c => !keep[c.id]), refd = new Set();
+  leftovers.forEach(c => { if (used.has(c.id)) { refd.add(c.id); if (c.parentId) refd.add(c.parentId); } });
+  leftovers.sort((a, b) => (a.sort || 0) - (b.sort || 0)).forEach(c => {
+    if (refd.has(c.id) || (!c.parentId && leftovers.some(k => k.parentId === c.id && refd.has(k.id)))) put('Categories', { ...c, sort: ++n }, true);
+    else del('Categories', c.id, true);
+  });
+  S.data.categories.sort((x, y) => (x.sort || 0) - (y.sort || 0));
+  pf.catV2 = true; pf.ordV1 = true; save('sc_data', S.data); save('sc_queue', S.queue); flush();
+  api('setPrefs', { prefs: pf }).catch(() => {});
+}
 /* một lần: xếp các nhóm chi theo thứ tự chuẩn của chủ app */
 const ORD_V1 = ['works', 'home', 'finance', 'kinh te gia dinh', 'capex', 'khac|other', 'du phong rui ro', 'dam me'];
 function migrateOrder() {
@@ -381,7 +433,7 @@ function migrateOrder() {
   api('setPrefs', { prefs: pf }).catch(() => {});
 }
 function render() {
-  migrateOrder();
+  migrateCats(); migrateOrder();
   if (S.wallet !== 'all' && !W(S.wallet)) S.wallet = 'all';
   renderHeader(); renderMain(); renderNav(); renderPage();
 }
