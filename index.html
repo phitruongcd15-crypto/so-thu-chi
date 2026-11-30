@@ -272,7 +272,7 @@ const configured = () => !!(S.cfg.url && S.cfg.key);
 const KEY = { Wallets: 'wallets', Categories: 'categories', Transactions: 'transactions', Budgets: 'budgets', Planned: 'planned', Goals: 'goals' };
 const W = id => S.data.wallets.find(w => w.id === id);
 const C = id => S.data.categories.find(c => c.id === id);
-const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').toLowerCase();
+const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
 const parentOf = c => (c && c.parentId) ? C(c.parentId) : null;
 const kidsOf = id => S.data.categories.filter(c => c.parentId === id);
 const rootsOf = type => S.data.categories.filter(c => c.type === type && !parentOf(c));
@@ -366,7 +366,22 @@ function syncHTML() {
 
 /* ---------- giao diện: khung ---------- */
 const TITLES = { budget: 'Ngân sách', acct: 'Tài khoản' };
+/* một lần: xếp các nhóm chi theo thứ tự chuẩn của chủ app */
+const ORD_V1 = ['works', 'home', 'finance', 'kinh te gia dinh', 'capex', 'khac|other', 'du phong rui ro', 'dam me'];
+function migrateOrder() {
+  const pf = S.data.prefs || (S.data.prefs = {});
+  if (pf.ordV1 || !S.data.categories.length) return;
+  const roots = S.data.categories.filter(c => c.type === 'expense' && !c.parentId).sort((a, b) => (a.sort || 0) - (b.sort || 0));
+  const rank = c => { const n = norm(c.name), i = ORD_V1.findIndex(k => k.split('|').includes(n)); return i < 0 ? 100 : i; };
+  const want = roots.map((c, i) => ({ c, i })).sort((x, y) => (rank(x.c) - rank(y.c)) || (x.i - y.i)).map(x => x.c);
+  const slots = roots.map(c => +c.sort || 0).sort((x, y) => x - y);
+  want.forEach((c, i) => { if ((+c.sort || 0) !== slots[i]) put('Categories', { ...c, sort: slots[i] }, true); });
+  S.data.categories.sort((x, y) => (x.sort || 0) - (y.sort || 0));
+  pf.ordV1 = true; save('sc_data', S.data); save('sc_queue', S.queue); flush();
+  api('setPrefs', { prefs: pf }).catch(() => {});
+}
 function render() {
+  migrateOrder();
   if (S.wallet !== 'all' && !W(S.wallet)) S.wallet = 'all';
   renderHeader(); renderMain(); renderNav(); renderPage();
 }
