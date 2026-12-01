@@ -208,6 +208,14 @@ input[type=checkbox]{width:auto}
 .sopt.on{border-color:var(--pri)}.sopt.on i{border-color:var(--pri);background:radial-gradient(circle,var(--pri) 45%,transparent 50%)}
 .sopt b{display:block;font-size:14px;font-weight:600}.sopt small{display:block;font-size:12px;color:var(--muted);margin-top:2px}
 .swr{display:flex;justify-content:space-between;align-items:center;width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:none;color:var(--text);margin:0 0 8px;font-size:14px;text-align:left}.tg{width:38px;height:22px;border-radius:11px;background:var(--line);position:relative;display:inline-block;flex:none}.tg::after{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.15s}.tg.on{background:var(--pri)}.tg.on::after{left:18px}.yrs{display:flex;gap:6px;margin:4px 0 2px}.yrs button{padding:6px 16px;border-radius:16px;border:1px solid var(--line);background:none;color:var(--text);font-size:14px}.yrs button.on{background:var(--pri);border-color:var(--pri);color:#fff}.kvb{display:flex;justify-content:space-between;font-size:13px;margin-top:5px}.kvb span:first-child{color:var(--muted)}
+.cmn{display:flex;align-items:center;justify-content:space-between;margin:0 0 10px}.cmn button{padding:8px 14px;font-size:20px;color:var(--text)}.cmn b{font-weight:600;font-size:16px}
+.cwd,.cgr{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.cwd{margin-top:12px;font-size:11px;color:var(--muted);text-align:center}.cgr{margin-top:4px}
+.cd{height:48px;border-radius:9px;padding:3px 0;display:flex;flex-direction:column;justify-content:space-between;align-items:center;position:relative;background:var(--bg);color:var(--muted);font-size:11px;border:0}.cd b{font-size:12px;font-weight:600}.cd.e b{font-weight:400}
+.cd.r1{background:rgba(229,72,77,.16);color:var(--text)}.cd.r2{background:rgba(229,72,77,.4);color:var(--text)}.cd.r3{background:#e5484d;color:#fff}
+.cd.g1{background:rgba(42,157,74,.16);color:var(--text)}.cd.g2{background:rgba(42,157,74,.4);color:var(--text)}.cd.g3{background:#2a9d4a;color:#fff}
+.cd.sel{outline:2px solid var(--text);outline-offset:1px}.cd .cdot{position:absolute;top:4px;right:5px;width:5px;height:5px;border-radius:50%;background:var(--inc)}.cd.g3 .cdot,.cd.r3 .cdot{box-shadow:0 0 0 1px #fff}
+.clg{display:flex;gap:12px;align-items:center;font-size:11px;color:var(--muted);margin-top:10px;flex-wrap:wrap}.clg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:4px;vertical-align:-2px}
+.csm{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}.csm div{background:var(--bg);border-radius:10px;padding:8px 10px}.csm small{display:block;font-size:11px;color:var(--muted)}.csm b{display:block;font-size:14px;margin-top:1px}
 .chip{display:inline-block;font-size:11px;line-height:16px;padding:0 7px;border-radius:9px;background:rgba(120,120,120,.15);color:var(--muted)}
 .mbar{height:4px;border-radius:2px;background:var(--line);margin-top:6px;overflow:hidden}.mbar i{display:block;height:100%;background:var(--exp)}
 .btn2{font-size:12px;padding:4px 10px;border-radius:8px;border:1px solid var(--line);margin-top:4px;background:var(--card)}
@@ -1010,6 +1018,7 @@ function viewAcct() {
   h += `</div><button class="btn pri block" data-act="addWallet" style="margin-bottom:14px">＋ Thêm ví</button><div class="card">
     <button class="link" data-act="cats"><i>🗂️</i>Quản lý danh mục</button>
     <button class="link" data-act="fmt"><i>🔢</i>Định dạng số: ${FMT === 'en' ? '1,000,000.00 đ' : '1.000.000 ₫'} (bấm để đổi)</button>
+    <button class="link" data-act="calPage"><i>📅</i>Lịch thu chi</button>
     <button class="link" data-act="planPage"><i>🗓️</i>Dự kiến thu chi${pendingPlans().length ? ` (${pendingPlans().length})` : ''}</button>
     <button class="link" data-act="goalForm"><i>🎯</i>Mục tiêu tiết kiệm</button>
     <button class="link" data-act="notif"><i>🔔</i>Thông báo</button>
@@ -1421,6 +1430,7 @@ const ACT = {
     if (to < from) [from, to] = [to, from];
     S.rp = { type: 'custom', anchor: from, from, to }; popPage();
   },
+  calPage: () => { S.cal = null; calSt(); pushPage({ t: 'cal' }); }, calPrev: () => calShift(-1), calNext: () => calShift(1), calNow: () => { S.cal.m = todayStr().slice(0, 7); S.cal.day = todayStr(); renderPage(); }, calMode: el => { S.cal.mode = el.dataset.v; renderPage(); }, calDay: el => { S.cal.day = S.cal.day === el.dataset.d ? '' : el.dataset.d; renderPage(); }, calCfg: () => calCfgSheet(),
   planPage: () => { S.pt = 'up'; pushPage({ t: 'plan' }); }, wishPage: () => { S.pt = 'wish'; pushPage({ t: 'plan' }); }, wishAct: el => wishAct(el.dataset.id), planForm: el => planForm(el.dataset.id), planDone: el => planDone(el.dataset.id),
   planF: el => { S.pf = el.dataset.v; renderPage(); }, planT: el => { S.pt = el.dataset.v; renderPage(); },
   goalForm, notif: notifSheet,
@@ -1503,6 +1513,58 @@ PAGES.plan = () => {
   const rows = list.map(p => planRow(p, true, t === 'wish' && tot > 0 && p.type !== 'income' ? (+p.amount || 0) / tot * 100 : null)).join('');
   return `<div class="phd"><div class="prow">${backBtn('')}<b class="pt">Dự kiến thu chi</b><button class="pb ic" data-act="planForm" aria-label="Thêm">＋</button></div></div><div class="pbody">${chips('planF', f, [['all', 'Tất cả'], ['expense', 'Chi'], ['income', 'Thu']])}${chips('planT', t, [['up', 'Sắp tới ' + up.length], ['late', 'Quá hạn ' + late.length], ['wish', 'Cần mua ' + wish.length]])}${chips('planT', t, [['done', 'Đã xong'], ['cancel', 'Đã hủy ' + canc.length]])}${top}${list.length ? `<div class="card">${rows}</div>` : `<div class="empty"><i>🗓️</i>${empty}</div>`}</div>`;
 };
+/* ---------- lịch thu chi ---------- */
+const calLv = () => { const c = PF().cal || {}, t1 = Math.max(200000, +c.t1 || 200000), t2 = +c.t2 > t1 ? +c.t2 : Math.max(500000, t1 * 2); return { t1, t2 }; };
+const shortM = n => { n = Math.abs(Math.round(n)); if (n >= 1e6) return (n / 1e6).toFixed(1).replace('.', ',').replace(/,0$/, '') + 'M'; if (n >= 1000) return Math.round(n / 1000) + 'K'; return String(n); };
+const calSt = () => S.cal || (S.cal = { m: todayStr().slice(0, 7), mode: 'exp', day: todayStr() });
+function calShift(k) { const c = calSt(); c.m = shiftMonth(c.m, k); c.day = c.m === todayStr().slice(0, 7) ? todayStr() : ''; renderPage(); }
+PAGES.cal = () => {
+  const c = calSt(), m = c.m, [y, mo] = m.split('-').map(Number), dim = new Date(y, mo, 0).getDate(), now = todayStr(), isCur = m === now.slice(0, 7), { t1, t2 } = calLv();
+  const D = {}; for (let d = 1; d <= dim; d++) D[d] = { inc: 0, exp: 0 };
+  txs(m, true).forEach(t => { const d = +t.date.slice(8, 10); if (!D[d]) return; if (t.type === 'income') D[d].inc += +t.amount; else if (t.type === 'expense' && !isAllocTx(t)) D[d].exp += +t.amount; });
+  const val = d => c.mode === 'exp' ? D[d].exp : c.mode === 'inc' ? D[d].inc : D[d].inc - D[d].exp;
+  let sInc = 0, sExp = 0, best = 0, bestV = 0; for (let d = 1; d <= dim; d++) { sInc += D[d].inc; sExp += D[d].exp; const v = Math.abs(val(d)); if (v > bestV) { bestV = v; best = d; } }
+  const nd = isCur ? new Date().getDate() : m > now.slice(0, 7) ? 1 : dim;
+  const lvl = a => a <= 0 ? 0 : a < t1 ? 1 : a < t2 ? 2 : 3, sg = v => (v < 0 ? '-' : '') + money(Math.abs(v));
+  const box = (l, v, cls) => `<div><small>${l}</small><b class="${cls || ''}">${v}</b></div>`;
+  const sums = c.mode === 'exp' ? box('Tổng chi', money(sExp), 'exp') + box('Trung bình/ngày', money(sExp / nd)) + box('Chi nhiều nhất', best ? best + '/' + mo : '–')
+    : c.mode === 'inc' ? box('Tổng thu', money(sInc), 'inc') + box('Trung bình/ngày', money(sInc / nd)) + box('Thu nhiều nhất', best ? best + '/' + mo : '–')
+    : box('Thu', money(sInc), 'inc') + box('Chi', money(sExp), 'exp') + box('Chênh lệch', sg(sInc - sExp), sInc - sExp < 0 ? 'exp' : 'inc');
+  const lead = (new Date(y, mo - 1, 1).getDay() + 6) % 7; let cells = '<div></div>'.repeat(lead);
+  for (let d = 1; d <= dim; d++) {
+    const v = val(d), ds = `${m}-${String(d).padStart(2, '0')}`, l = lvl(Math.abs(v)), k = c.mode === 'exp' ? 'r' : c.mode === 'inc' ? 'g' : v < 0 ? 'r' : 'g';
+    cells += `<button class="cd ${l ? k + l : 'e'}${c.day === ds ? ' sel' : ''}" data-act="calDay" data-d="${ds}"><span>${d}</span><b>${l ? (c.mode === 'net' && v < 0 ? '-' : '') + shortM(v) : '–'}</b>${c.mode !== 'inc' && D[d].inc > 0 ? '<i class="cdot"></i>' : ''}</button>`;
+  }
+  const kc = c.mode === 'inc' ? 'g' : 'r', sw = n => `<i style="background:var(--${kc === 'g' ? 'inc' : 'exp'});opacity:${[0, .16, .4, 1][n]}"></i>`;
+  const lg = `<div class="clg"><span>Mức${c.mode === 'net' ? ' (đỏ là âm, xanh là dương)' : ''}:</span><span>${sw(1)}dưới ${shortM(t1)}</span><span>${sw(2)}${shortM(t1)} đến ${shortM(t2)}</span><span>${sw(3)}trên ${shortM(t2)}</span>${c.mode !== 'inc' ? '<span><i style="background:var(--inc);border-radius:50%;width:7px;height:7px"></i>có thu nhập</span>' : ''}</div>`;
+  let det = '';
+  if (c.day && c.day.slice(0, 7) === m) {
+    const d = +c.day.slice(8, 10), dl = S.data.transactions.filter(t => t.date === c.day && inScope(t)).sort(sortTx), dd = D[d] || { inc: 0, exp: 0 };
+    det = `<div class="card"><div class="day"><div class="dd">${d}</div><div class="dm"><b>${WD[new Date(y, mo - 1, d).getDay()]}</b><small>tháng ${mo} ${y}</small></div><div class="dn">${dd.inc ? `<span class="inc">+${money(dd.inc)}</span> ` : ''}${dd.exp ? `<span class="exp">-${money(dd.exp)}</span>` : ''}${!dd.inc && !dd.exp ? '' : ''}</div></div>${dl.length ? dl.map(txRow).join('') : '<div class="empty" style="padding:14px">Không có giao dịch</div>'}</div>`;
+  } else det = '<div class="note" style="text-align:center;margin:14px 0">Chạm vào một ngày để xem giao dịch.</div>';
+  const one = S.wallet === 'all', wname = one ? 'Tất cả ví' : W(S.wallet).name, wico = one ? '🌐' : W(S.wallet).icon;
+  return `<div class="phd"><div class="prow">${backBtn('')}<button class="wchip" data-act="pickWallet"><span>${esc(wico)}</span>${esc(wname)} <em>⌃⌄</em></button><button class="pb ic" data-act="calCfg" aria-label="Đặt mức màu">⚙️</button></div></div><div class="pbody">`
+    + `<div class="cmn"><button data-act="calPrev">‹</button><button data-act="calNow" style="font-size:16px"><b>Tháng ${mo}/${y}</b></button><button data-act="calNext">›</button></div>`
+    + `<div class="seg" style="margin:0 0 10px">${[['exp', 'Chi tiêu'], ['inc', 'Thu nhập'], ['net', 'Chênh lệch']].map(([k, l]) => `<button class="${c.mode === k ? 'on' : ''}" data-act="calMode" data-v="${k}">${l}</button>`).join('')}</div>`
+    + `<div class="card pad"><div class="csm">${sums}</div><div class="cwd">${['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map(x => `<span>${x}</span>`).join('')}</div><div class="cgr">${cells}</div>${lg}${c.mode !== 'inc' ? '<div class="note" style="margin:8px 0 0">Chi tiêu và chênh lệch không tính khoản giải ngân.</div>' : ''}</div>${det}</div>`;
+};
+function calCfgSheet() {
+  const lv = calLv(), f = { t1: lv.t1, t2: lv.t2 };
+  const body = openSheet('Mức màu trong lịch', `<p class="note" style="margin-top:0">Ô lịch tô đậm dần theo số tiền trong ngày. Mức thấp nhất không nhỏ hơn 200.000.</p>
+    <label>Dưới mức này là nhạt nhất</label><div class="amtbox"><input id="c_1" inputmode="numeric" value="${fmtNum(f.t1)}"><span>₫</span></div>
+    <label>Từ mức này trở lên là đậm nhất</label><div class="amtbox"><input id="c_2" inputmode="numeric" value="${fmtNum(f.t2)}"><span>₫</span></div>
+    <div class="btns"><button class="btn pri" id="c_ok">Lưu</button></div><button class="btn block" id="c_rs" style="margin-top:8px">Về mặc định (200K, 500K)</button>`);
+  body.oninput = e => { if (e.target.id === 'c_1' || e.target.id === 'c_2') { const k = e.target.id === 'c_1' ? 't1' : 't2'; f[k] = parseNum(e.target.value); e.target.value = fmtNum(f[k]); } };
+  body.onclick = e => {
+    const i = e.target.closest('button')?.id; if (!i) return;
+    if (i === 'c_rs') { closeSheet(); setPref('cal', null); toast('Đã về mặc định'); }
+    else if (i === 'c_ok') {
+      if (f.t1 < 200000) return toast('Mức thấp nhất không nhỏ hơn 200.000');
+      if (f.t2 <= f.t1) return toast('Mức đậm nhất phải lớn hơn mức nhạt nhất');
+      closeSheet(); setPref('cal', { t1: f.t1, t2: f.t2 }); toast('Đã lưu ✓');
+    }
+  };
+}
 function wishAct(id) {
   const p = S.data.planned.find(x => x.id === id); if (!p) return;
   const body = openSheet(p.note || gname(p.categoryId) || 'Khoản cần mua', `<p class="note" style="margin-top:0">${p.type === 'income' ? '+' : '-'}${money(p.amount)} · đã chờ ${waitDays(p)} ngày</p>
